@@ -1,4 +1,4 @@
-const API = process.env.REACT_APP_API_URL || 'http://localhost:5001/api/v1';
+const API = process.env.REACT_APP_API_URL || 'https://srkvibes-backend.onrender.com/api/v1';
 
 const KEYS = {
   user: { access: 'srk_user_access', refresh: 'srk_user_refresh' },
