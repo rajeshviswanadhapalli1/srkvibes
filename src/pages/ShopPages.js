@@ -1,0 +1,474 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import StoreLayout from '../components/StoreLayout';
+import ProductCard from '../components/ProductCard';
+import ZoomImage from '../components/ZoomImage';
+import Icon from '../components/Icons';
+import { categoryName, colorsFor, formatINR, matchVariant, productStock, sizesOf } from '../data/catalog';
+import { useStore } from '../context/StoreContext';
+import { loginPath } from '../lib/paths';
+
+const PRICE_BANDS = [
+  { id: '0-500', label: '₹0 – ₹500', min: 0, max: 500 },
+  { id: '501-1000', label: '₹501 – ₹1000', min: 501, max: 1000 },
+  { id: '1001-2000', label: '₹1001 – ₹2000', min: 1001, max: 2000 },
+  { id: '2000+', label: 'Above ₹2000', min: 2001, max: Infinity },
+];
+
+export function ProductsPage() {
+  const { products, categories } = useStore();
+  const [params, setParams] = useSearchParams();
+  const [page, setPage] = useState(1);
+  const [bands, setBands] = useState([]);
+  const [stockOn, setStockOn] = useState(true);
+  const [stockOff, setStockOff] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const q = params.get('q') || '';
+  const activeCategory = params.get('category') || '';
+  const sort = params.get('sort') || 'popular';
+
+  const filtered = useMemo(() => {
+    let list = products.filter((product) => {
+      const text = `${product.name} ${categoryName(product.category, categories)}`.toLowerCase();
+      const price = Math.min(...product.variants.map((variant) => variant.price));
+      const inStock = productStock(product) > 0;
+      const matchesBand = !bands.length || bands.some((id) => {
+        const band = PRICE_BANDS.find((item) => item.id === id);
+        return price >= band.min && price <= band.max;
+      });
+      return (!q || text.includes(q.toLowerCase()))
+        && (!activeCategory || product.category === activeCategory)
+        && matchesBand
+        && ((inStock && stockOn) || (!inStock && stockOff));
+    });
+    if (sort === 'price-asc') list = [...list].sort((a, b) => Math.min(...a.variants.map((v) => v.price)) - Math.min(...b.variants.map((v) => v.price)));
+    if (sort === 'price-desc') list = [...list].sort((a, b) => Math.min(...b.variants.map((v) => v.price)) - Math.min(...a.variants.map((v) => v.price)));
+    if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+    if (sort === 'popular') list = [...list].sort((a, b) => b.rating - a.rating);
+    return list;
+  }, [products, categories, q, activeCategory, bands, stockOn, stockOff, sort]);
+
+  const pageSize = 8;
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
+  const filterCount = (activeCategory ? 1 : 0) + bands.length + (stockOn ? 0 : 1) + (stockOff ? 0 : 1) + (sort !== 'popular' ? 1 : 0);
+
+  function setQuery(key, value) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next);
+    setPage(1);
+  }
+
+  return (
+    <StoreLayout>
+      <div className="page-wrap">
+        <div className="mb-4">
+          <h1 className="font-display text-3xl sm:text-4xl">All Products</h1>
+          <p className="text-rose-900/60">Frames, toys, hampers and festive gifts</p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-[260px_1fr] lg:gap-6">
+          <aside>
+            <button className="btn-ghost mb-3 w-full !justify-between lg:hidden" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
+              <span>Filters and sort</span>
+              <span>{filtersOpen ? 'Hide' : filterCount ? `${filterCount} selected` : 'Show'}</span>
+            </button>
+            <div className={`${filtersOpen ? 'mb-4 space-y-3' : 'hidden'} lg:mb-0 lg:block lg:space-y-4`}>
+              <div className="card p-4 lg:hidden">
+                <h2 className="mb-2 text-sm font-semibold">Sort</h2>
+                <select className="input" value={sort} onChange={(event) => setQuery('sort', event.target.value)} aria-label="Sort products">
+                  <option value="popular">Popular</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                  <option value="name">Name</option>
+                </select>
+              </div>
+              <div className="card p-4">
+                <h2 className="mb-2 text-sm font-semibold">Categories</h2>
+                {categories.map((category) => (
+                  <label className="flex items-center gap-2 py-1.5 text-sm" key={category.id}>
+                    <input type="checkbox" checked={activeCategory === category.id} onChange={() => setQuery('category', activeCategory === category.id ? '' : category.id)} />
+                    {category.name}
+                  </label>
+                ))}
+              </div>
+              <div className="card p-4">
+                <h2 className="mb-2 text-sm font-semibold">Filter by price</h2>
+                {PRICE_BANDS.map((band) => (
+                  <label className="flex items-center gap-2 py-1.5 text-sm" key={band.id}>
+                    <input type="checkbox" checked={bands.includes(band.id)} onChange={() => { setPage(1); setBands((prev) => (prev.includes(band.id) ? prev.filter((id) => id !== band.id) : [...prev, band.id])); }} />
+                    {band.label}
+                  </label>
+                ))}
+              </div>
+              <div className="card p-4">
+                <h2 className="mb-2 text-sm font-semibold">Stock</h2>
+                <label className="flex items-center gap-2 py-1.5 text-sm"><input type="checkbox" checked={stockOn} onChange={() => setStockOn((value) => !value)} /> In stock</label>
+                <label className="flex items-center gap-2 py-1.5 text-sm"><input type="checkbox" checked={stockOff} onChange={() => setStockOff((value) => !value)} /> Out of stock</label>
+              </div>
+            </div>
+          </aside>
+          <div>
+            <div className="mb-3 flex gap-2">
+              <input className="input" placeholder="Search products..." value={q} onChange={(event) => setQuery('q', event.target.value)} />
+              <select className="input hidden max-w-[220px] lg:block" value={sort} onChange={(event) => setQuery('sort', event.target.value)} aria-label="Sort products">
+                <option value="popular">Sort by: Popular</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="name">Name</option>
+              </select>
+            </div>
+            {visible.length === 0 ? (
+              <div className="card p-10 text-center text-rose-900/60">No gifts match these filters.</div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {visible.map((product) => <ProductCard key={product.id} product={product} />)}
+              </div>
+            )}
+            <div className="mt-6 flex justify-center gap-2">
+              {Array.from({ length: pages }, (_, index) => (
+                <button key={index} className={`h-10 w-10 rounded-xl border ${page === index + 1 ? 'border-maroon bg-maroon text-white' : 'border-rose-100 bg-white'}`} type="button" onClick={() => setPage(index + 1)}>{index + 1}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </StoreLayout>
+  );
+}
+
+export function ProductPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { products, categories, user, addToCart, toggleWishlist, wishlist, showPrices } = useStore();
+  const product = products.find((item) => item.id === id);
+  const [photo, setPhoto] = useState(0);
+  const [size, setSize] = useState('');
+  const [color, setColor] = useState('');
+  const [qty, setQty] = useState(1);
+  const [tab, setTab] = useState('Description');
+  const [note, setNote] = useState('');
+  const [zoomed, setZoomed] = useState(false);
+
+  useEffect(() => {
+    if (!product) return;
+    const first = product.variants.find((variant) => variant.stock > 0) || product.variants[0];
+    setPhoto(0);
+    setSize(first?.size || '');
+    setColor(first?.color || '');
+    setQty(1);
+    setNote('');
+    setZoomed(false);
+    // Only reset the chosen size when a different product opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  if (!product) {
+    return <StoreLayout><div className="page-wrap card p-10 text-center">This gift is no longer listed. <Link className="text-maroon" to="/products">Back to products</Link></div></StoreLayout>;
+  }
+
+  const sizes = sizesOf(product);
+  const colorOptions = colorsFor(product, size);
+  const variant = matchVariant(product, size, color);
+  const category = categories.find((item) => item.id === product.category);
+  const related = products.filter((item) => item.category === product.category && item.id !== product.id).slice(0, 3);
+  const saved = wishlist.includes(product.id);
+
+  function chooseSize(nextSize) {
+    setSize(nextSize);
+    const available = colorsFor(product, nextSize);
+    if (!available.some((item) => item.color === color)) setColor(available[0]?.color || '');
+    setQty(1);
+  }
+
+  function add() {
+    if (!variant) return;
+    if (!user) {
+      navigate(loginPath({ next: `/products/${product.id}`, intent: 'cart', productId: product.id, variantId: variant.id, qty }));
+      return;
+    }
+    addToCart(product.id, variant.id, qty).then((result) => {
+      setNote(result.ok ? 'Added to cart' : result.message);
+    });
+  }
+
+  return (
+    <StoreLayout>
+      <div className="page-wrap">
+        <div className="card grid gap-6 p-4 sm:p-6 lg:grid-cols-2">
+          <div>
+            <button className="zoom-frame w-full rounded-3xl" type="button" onClick={() => setZoomed((value) => !value)} aria-label="Zoom image">
+              {(product.gallery?.[photo] || product.image) ? <img className={`h-[320px] w-full rounded-3xl object-cover transition duration-700 sm:h-[460px] ${zoomed ? 'scale-125' : 'hover:scale-105'}`} src={product.gallery[photo] || product.image} alt={product.name} /> : <div className="grid h-[320px] place-items-center rounded-3xl bg-rose-50 text-rose-900/40 sm:h-[460px]">Image coming soon</div>}
+            </button>
+            <p className="mt-2 text-center text-xs text-rose-900/50">{zoomed ? 'Tap the photo to zoom out' : 'Tap the photo to zoom in'}</p>
+            <div className="mt-3 flex gap-2 overflow-x-auto">
+              {(product.gallery?.length ? product.gallery : [product.image]).filter(Boolean).map((src, index) => (
+                <button key={src} className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border-2 ${photo === index ? 'border-maroon' : 'border-transparent'}`} type="button" onClick={() => setPhoto(index)}>
+                  <img className="h-full w-full object-cover" src={src} alt="" />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="text-sm text-rose-900/50">{categoryName(product.category, categories)}</p>
+            <h1 className="mt-1 font-display text-3xl sm:text-4xl">{product.name}</h1>
+            <p className="mt-2 flex items-center gap-1 text-gold"><Icon name="star" size={16} /> {product.rating} <span className="text-rose-900/50">({product.reviews} reviews)</span></p>
+            {showPrices && variant && (
+              <p className="mt-3 flex flex-wrap items-baseline gap-3">
+                <strong className="text-3xl text-maroon">{formatINR(variant.price)}</strong>
+                {variant.mrp > variant.price && <s className="text-rose-900/40">{formatINR(variant.mrp)}</s>}
+              </p>
+            )}
+            <p className="mt-3 text-sm leading-6 text-rose-900/70">{product.description}</p>
+            <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-rose-900/50">{category?.sizeLabel || 'Size'}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {sizes.map((item) => (
+                <button key={item} className={`rounded-xl border px-3 py-2 text-sm ${size === item ? 'border-maroon bg-rose-50 text-maroon' : 'border-rose-100'}`} type="button" onClick={() => chooseSize(item)}>{item}</button>
+              ))}
+            </div>
+            <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-rose-900/50">Colour</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {colorOptions.map((item) => (
+                <button key={item.color} className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${color === item.color ? 'border-maroon bg-rose-50' : 'border-rose-100'}`} type="button" onClick={() => { setColor(item.color); setQty(1); }}>
+                  <span className="h-4 w-4 rounded-full border border-white shadow" style={{ background: item.hex }} />
+                  {item.color}
+                </button>
+              ))}
+            </div>
+            <p className="mt-4 text-sm text-rose-900/60">{variant?.stock > 0 ? `${variant.stock} in stock for ${variant.size} / ${variant.color}` : 'This combination is out of stock'}</p>
+            <p className="text-xs text-rose-900/40">Barcode {variant?.barcode}</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <div className="inline-flex overflow-hidden rounded-xl border border-rose-100">
+                <button className="h-11 w-11" type="button" onClick={() => setQty((value) => Math.max(1, value - 1))}>−</button>
+                <span className="grid w-8 place-items-center">{qty}</span>
+                <button className="h-11 w-11" type="button" onClick={() => setQty((value) => Math.min(variant?.stock || 1, value + 1))}>+</button>
+              </div>
+              <button className="btn" type="button" disabled={!variant || variant.stock < 1} onClick={add}>{user ? 'Add to Cart' : 'Login to add to cart'}</button>
+              <button className="btn-ghost" type="button" onClick={() => (user ? toggleWishlist(product.id) : navigate(loginPath({ next: `/products/${product.id}` })))}>
+                <Icon name="heart" /> {saved ? 'Saved' : 'Wishlist'}
+              </button>
+            </div>
+            {note && <p className="mt-3 text-sm font-medium text-emerald-700">{note}</p>}
+            <div className="mt-6 border-b border-rose-100">
+              {['Description', `Reviews (${product.reviews})`, 'Shipping & Returns'].map((item) => (
+                <button key={item} className={`mr-2 border-b-2 px-2 py-2 text-sm font-semibold ${tab === item ? 'border-maroon text-maroon' : 'border-transparent text-rose-900/50'}`} type="button" onClick={() => setTab(item)}>{item}</button>
+              ))}
+            </div>
+            <div className="pt-4 text-sm leading-6 text-rose-900/70">
+              {tab.startsWith('Description') && <p>Your order keeps the {category?.name} options you select: {variant?.size} in {variant?.color}.</p>}
+              {tab.startsWith('Reviews') && <p>Customers rate this {product.rating} from {product.reviews} reviews for finish, packaging and how personal it feels.</p>}
+              {tab.startsWith('Shipping') && <p>Delivery in 3–5 business days across India. The size and colour on your order are the ones we pack.</p>}
+            </div>
+          </div>
+        </div>
+        {related.length > 0 && (
+          <section className="mt-10">
+            <h2 className="mb-4 font-display text-3xl">Related products</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {related.map((item) => <ProductCard key={item.id} product={item} />)}
+            </div>
+          </section>
+        )}
+      </div>
+    </StoreLayout>
+  );
+}
+
+function useLines() {
+  const { cart, products } = useStore();
+  return cart.map((line) => {
+    const product = products.find((item) => item.id === line.productId);
+    const variant = product?.variants?.find((item) => item.id === line.variantId);
+    return product && variant ? { ...line, product, variant } : null;
+  }).filter(Boolean);
+}
+
+export function CartPage() {
+  const { setCartQty, clearCart, showPrices } = useStore();
+  const lines = useLines();
+  const subtotal = lines.reduce((sum, line) => sum + line.variant.price * line.qty, 0);
+  const shipping = subtotal === 0 || subtotal > 2000 ? 0 : 49;
+
+  return (
+    <StoreLayout>
+      <div className="page-wrap">
+        <h1 className="font-display text-4xl">Your Cart</h1>
+        <p className="mb-6 text-rose-900/60">{lines.length} item{lines.length === 1 ? '' : 's'}</p>
+        <div className="grid gap-6 lg:grid-cols-[1.4fr_0.8fr]">
+          <div className="card p-4 sm:p-6">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-lg font-semibold">Items</h2>
+              {lines.length > 0 && <button className="btn-ghost btn-sm" type="button" onClick={clearCart}>Clear cart</button>}
+            </div>
+            {lines.length === 0 && <p className="py-8 text-center text-rose-900/60">Your cart is waiting for a gift. <Link className="text-maroon" to="/products">Browse products</Link></p>}
+            {lines.map((line) => (
+              <div className="grid grid-cols-[84px_1fr] gap-3 border-b border-rose-50 py-4 sm:grid-cols-[84px_1fr_auto]" key={line.variantId}>
+                <ZoomImage src={line.product.image} alt="" className="h-20 w-20 rounded-2xl" />
+                <div>
+                  <strong>{line.product.name}</strong>
+                  <p className="text-sm text-rose-900/60">{line.variant.size} · {line.variant.color}</p>
+                  <p className="text-sm text-maroon">{showPrices ? formatINR(line.variant.price) : ''}</p>
+                  <div className="mt-2 inline-flex overflow-hidden rounded-xl border border-rose-100">
+                    <button className="h-9 w-9" type="button" onClick={() => setCartQty(line.variantId, line.qty - 1)}>−</button>
+                    <span className="grid w-7 place-items-center text-sm">{line.qty}</span>
+                    <button className="h-9 w-9" type="button" onClick={() => setCartQty(line.variantId, Math.min(line.variant.stock, line.qty + 1))}>+</button>
+                  </div>
+                </div>
+                <strong className="hidden sm:block">{formatINR(line.variant.price * line.qty)}</strong>
+              </div>
+            ))}
+          </div>
+          <aside className="card h-fit p-5">
+            <h2 className="text-lg font-semibold">Summary</h2>
+            <div className="mt-4 flex justify-between text-sm"><span>Subtotal</span><span>{formatINR(subtotal)}</span></div>
+            <div className="mt-2 flex justify-between text-sm"><span>Shipping</span><span>{shipping ? formatINR(shipping) : 'Free'}</span></div>
+            <div className="mt-3 flex justify-between text-lg font-bold"><span>Total</span><span>{formatINR(subtotal + shipping)}</span></div>
+            <Link className={`btn mt-4 w-full ${lines.length ? '' : 'pointer-events-none opacity-50'}`} to="/checkout">Proceed to Checkout</Link>
+          </aside>
+        </div>
+      </div>
+    </StoreLayout>
+  );
+}
+
+export function CheckoutPage() {
+  const { user, placeOnlineOrder, paymentStatus, submitUtr } = useStore();
+  const navigate = useNavigate();
+  const lines = useLines();
+  const [form, setForm] = useState({ fullName: user?.name || '', phone: '', email: user?.email || '', address: '', city: '', state: '', pincode: '' });
+  const [order, setOrder] = useState(null);
+  const [qrUrl, setQrUrl] = useState('');
+  const [upiUrl, setUpiUrl] = useState('');
+  const [amountFilled, setAmountFilled] = useState(false);
+  const [utr, setUtr] = useState('');
+  const [outcome, setOutcome] = useState('');
+  const [error, setError] = useState('');
+  const paymentStatusRef = useRef(paymentStatus);
+  paymentStatusRef.current = paymentStatus;
+  const subtotal = lines.reduce((sum, line) => sum + line.variant.price * line.qty, 0);
+  const shipping = subtotal > 2000 || subtotal === 0 ? 0 : 49;
+
+  function update(key, value) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!form.fullName || !form.phone || !form.address || !form.city || !form.pincode) {
+      setError('Please fill name, phone, address, city and pincode.');
+      return;
+    }
+    setError('');
+    const result = await placeOnlineOrder(form);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    setOrder(result.order);
+    setQrUrl(result.payment?.qrUrl || '');
+    setUpiUrl(result.payment?.upiUrl || '');
+    setAmountFilled(Boolean(result.payment?.amountFilled));
+    setOutcome('waiting');
+  }
+
+  useEffect(() => {
+    if (outcome !== 'waiting' || !order?.id) return undefined;
+    let active = true;
+    async function check() {
+      const response = await paymentStatusRef.current(order.id);
+      if (!active || response.pending) return;
+      setOrder((current) => response.order || current);
+      setOutcome(response.ok ? 'success' : 'failure');
+    }
+    check();
+    const timer = setInterval(check, 2500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [outcome, order?.id]);
+
+  async function sendUtr(event) {
+    event.preventDefault();
+    const response = await submitUtr(order.id, utr);
+    if (!response.ok) {
+      setError(response.message);
+      return;
+    }
+    setError('');
+    setOrder(response.order || order);
+  }
+
+  if (!lines.length && !order) {
+    return <StoreLayout><div className="page-wrap card p-10 text-center">Add a gift before checkout. <Link className="text-maroon" to="/products">Continue shopping</Link></div></StoreLayout>;
+  }
+
+  return (
+    <StoreLayout>
+      <div className="page-wrap">
+        <h1 className="font-display text-4xl">Checkout</h1>
+        <p className="mb-6 text-rose-900/60">We pack the size and colour saved with each item</p>
+        {outcome === 'success' ? (
+          <div className="card p-8 text-center">
+            <h2 className="font-display text-3xl">Payment successful</h2>
+            <p className="mt-2">Thank you. Order <strong>{order.id}</strong> is confirmed for {formatINR(order.amount)}.</p>
+            <ul className="mx-auto mt-4 max-w-md text-left text-sm text-rose-900/70">
+              {order.items.map((item) => <li key={item.variantId}>{item.name} — {item.size}, {item.color} × {item.qty}</li>)}
+            </ul>
+            <button className="btn mt-6" type="button" onClick={() => navigate('/account')}>View my orders</button>
+          </div>
+        ) : outcome === 'failure' ? (
+          <div className="card p-8 text-center">
+            <h2 className="font-display text-3xl">Payment failed</h2>
+            <p className="mt-2">Order <strong>{order.id}</strong> was not paid. Stock was not reduced.</p>
+            {error && <p className="mt-3 text-sm text-amber-800">{error}</p>}
+            <button className="btn mt-6" type="button" onClick={() => navigate('/cart')}>Back to cart</button>
+          </div>
+        ) : outcome === 'waiting' ? (
+          <div className="card mx-auto max-w-lg p-8 text-center">
+            <h2 className="font-display text-3xl">Scan to pay</h2>
+            <p className="mt-2 text-sm text-rose-900/70">{amountFilled ? `Scan this QR or open your UPI app. PhonePe and GPay fill ${formatINR(order.amount)} for order ${order.id} automatically.` : `Pay exactly ${formatINR(order.amount)} for order ${order.id}. Add the shop UPI ID in Settings so the next QR fills this amount automatically.`}</p>
+            {qrUrl && <img className="mx-auto mt-5 h-56 w-56 rounded-2xl border border-rose-100 object-contain" src={qrUrl} alt="Payment QR" />}
+            {upiUrl && <a className="btn mt-4" href={upiUrl}>Open {formatINR(order.amount)} in PhonePe or GPay</a>}
+            <p className="mt-4 text-sm font-semibold">Waiting for payment confirmation</p>
+            <form className="mt-4 text-left" onSubmit={sendUtr}>
+              <label className="field">UTR from PhonePe or GPay<input className="input" value={utr} onChange={(event) => setUtr(event.target.value)} placeholder="12 digit UTR" /></label>
+              <button className="btn mt-3 w-full" type="submit">Submit UTR</button>
+            </form>
+            {order.utr && <p className="mt-3 text-sm text-emerald-700">UTR {order.utr} is saved. The order stays unpaid until the shop finds this same UTR.</p>}
+            {error && <p className="mt-3 text-sm text-amber-800">{error}</p>}
+          </div>
+        ) : (
+          <form className="grid gap-6 lg:grid-cols-[1.3fr_0.7fr]" onSubmit={submit}>
+            <div className="card p-5">
+              <h2 className="mb-4 text-lg font-semibold">Shipping address</h2>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="field">Full name<input className="input" value={form.fullName} onChange={(event) => update('fullName', event.target.value)} /></label>
+                <label className="field">Phone<input className="input" value={form.phone} onChange={(event) => update('phone', event.target.value)} /></label>
+                <label className="field sm:col-span-2">Email<input className="input" value={form.email} onChange={(event) => update('email', event.target.value)} /></label>
+                <label className="field sm:col-span-2">Address<textarea className="input" rows={3} value={form.address} onChange={(event) => update('address', event.target.value)} /></label>
+                <label className="field">City<input className="input" value={form.city} onChange={(event) => update('city', event.target.value)} /></label>
+                <label className="field">State<input className="input" value={form.state} onChange={(event) => update('state', event.target.value)} /></label>
+                <label className="field">Pincode<input className="input" value={form.pincode} onChange={(event) => update('pincode', event.target.value)} /></label>
+              </div>
+              {error && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{error}</p>}
+              <button className="btn mt-4" type="submit">Continue to payment</button>
+            </div>
+            <aside className="card h-fit p-5">
+              <h2 className="text-lg font-semibold">Your order</h2>
+              {lines.map((line) => (
+                <div className="mt-3 flex justify-between gap-3 text-sm" key={line.variantId}>
+                  <span>{line.product.name}<br /><span className="text-rose-900/50">{line.variant.size} · {line.variant.color} × {line.qty}</span></span>
+                  <span>{formatINR(line.variant.price * line.qty)}</span>
+                </div>
+              ))}
+              <div className="mt-4 flex justify-between text-sm"><span>Shipping</span><span>{shipping ? formatINR(shipping) : 'Free'}</span></div>
+              <div className="mt-2 flex justify-between text-lg font-bold"><span>Total</span><span>{formatINR(subtotal + shipping)}</span></div>
+            </aside>
+          </form>
+        )}
+      </div>
+    </StoreLayout>
+  );
+}

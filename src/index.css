@@ -1,13 +1,81 @@
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
+  }
+  a, button {
+    scroll-margin-top: 6rem;
+  }
+  body {
+    @apply bg-blush font-sans text-ink antialiased;
+    background-image:
+      radial-gradient(900px 420px at 0% -10%, #ffe4f0 0%, transparent 60%),
+      radial-gradient(800px 480px at 100% 0%, #f9d5e6 0%, transparent 55%);
+  }
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
+@layer components {
+  .page-wrap {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-maroon px-4 py-3 text-sm font-semibold text-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:bg-maroon-deep disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-rose-300;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-white px-4 py-3 text-sm font-semibold text-maroon transition hover:bg-rose-50;
+  }
+  .btn-sm {
+    @apply px-3 py-2 text-xs;
+  }
+  .card {
+    @apply rounded-3xl bg-white shadow-card;
+  }
+  .field {
+    @apply flex flex-col gap-1.5 text-xs font-semibold uppercase tracking-wide text-rose-900/60;
+  }
+  .input {
+    @apply w-full rounded-xl border border-rose-100 bg-white px-3 py-3 text-sm font-normal normal-case tracking-normal text-ink outline-none transition focus:border-maroon focus:ring-4 focus:ring-maroon/10;
+  }
+  .icon-btn {
+    @apply relative grid h-10 w-10 place-items-center rounded-xl bg-rose-50 text-maroon transition hover:bg-rose-100;
+  }
+  .zoom-frame {
+    @apply overflow-hidden;
+  }
+  .admin-shell .input {
+    @apply py-2;
+  }
+  .admin-shell .btn,
+  .admin-shell .btn-ghost {
+    @apply py-2;
+  }
+  .admin-shell .card {
+    @apply rounded-2xl;
+  }
+  .zoom-img {
+    @apply h-full w-full object-cover transition duration-700 ease-out group-hover:scale-110;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+  }
+  .no-print {
+    display: none !important;
+  }
 }
