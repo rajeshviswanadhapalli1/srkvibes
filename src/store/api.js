@@ -1,4 +1,8 @@
-const API = process.env.REACT_APP_API_URL || 'https://srkvibes-backend.onrender.com/api/v1';
+const LIVE_API = 'https://srkvibes-backend.onrender.com/api/v1';
+const configured = process.env.REACT_APP_API_URL || '';
+// A localhost address is only for the dev machine. The public site must call the live API.
+const pointsAtLocal = !configured || configured.includes('localhost') || configured.includes('127.0.0.1');
+const API = process.env.NODE_ENV === 'production' && pointsAtLocal ? LIVE_API : (configured || LIVE_API);
 
 const KEYS = {
   user: { access: 'srk_user_access', refresh: 'srk_user_refresh' },
