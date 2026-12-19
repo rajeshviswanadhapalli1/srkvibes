@@ -7,7 +7,8 @@ import Icon from './Icons';
 import ZoomImage from './ZoomImage';
 
 export default function ProductCard({ product }) {
-  const { user, toggleWishlist, wishlist, showPrices } = useStore();
+  const { user, toggleWishlist, wishlist, showPrices, branches } = useStore();
+  const branch = (branches || []).find((item) => item.id === product.branch);
   const navigate = useNavigate();
   const saved = wishlist.includes(product.id);
   const stock = productStock(product);
@@ -41,6 +42,7 @@ export default function ProductCard({ product }) {
           <Link to={`/products/${product.id}`}>{product.name}</Link>
         </h3>
         <p className="flex items-center gap-1 text-sm text-gold"><Icon name="star" size={14} /> {product.rating}</p>
+        {branch && <p className="text-xs font-semibold text-maroon">{branch.name}</p>}
         <p className="text-xs text-rose-900/50">{product.variants.length} size & colour options</p>
         {showPrices && (
           <p className="flex flex-wrap items-baseline gap-x-2">

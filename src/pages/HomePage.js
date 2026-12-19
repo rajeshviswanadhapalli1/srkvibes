@@ -7,8 +7,7 @@ import ProductCard from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 
 export default function HomePage() {
-  const { categories, products, collections, settings } = useStore();
-  const featured = products.slice(0, 4);
+  const { categories, products, collections, settings, branches } = useStore();
 
   return (
     <StoreLayout>
@@ -36,6 +35,21 @@ export default function HomePage() {
         </section>
 
         <section className="mt-8">
+          <div className="mb-4">
+            <h2 className="font-display text-2xl sm:text-3xl">Our Branches</h2>
+            <p className="text-sm text-rose-900/60">Open a branch to see its gifts, or browse every branch below</p>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {(branches || []).map((branch) => (
+              <Link className="card flex items-center gap-3 p-3 transition hover:-translate-y-1" key={branch.id} to={`/${branch.id}`}>
+                {branch.logo ? <img className="h-12 w-12 rounded-2xl object-cover" src={branch.logo} alt="" /> : <span className="grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-maroon"><Icon name="box" size={18} /></span>}
+                <strong className="text-sm leading-tight">{branch.name}</strong>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <section className="mt-8">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl">Our Categories</h2>
@@ -56,13 +70,13 @@ export default function HomePage() {
         <section className="mt-8">
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
-              <h2 className="font-display text-2xl sm:text-3xl">Featured gifts</h2>
-              <p className="text-sm text-rose-900/60">Toys, frames and hampers ready to personalise</p>
+              <h2 className="font-display text-2xl sm:text-3xl">All products</h2>
+              <p className="text-sm text-rose-900/60">Gifts from every branch</p>
             </div>
             <Link className="shrink-0 whitespace-nowrap text-sm font-semibold text-maroon" to="/products">View all</Link>
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {featured.map((product) => <ProductCard key={product.id} product={product} />)}
+            {products.map((product) => <ProductCard key={product.id} product={product} />)}
           </div>
         </section>
 

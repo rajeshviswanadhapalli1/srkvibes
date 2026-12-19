@@ -20,6 +20,11 @@ const links = [
   ['/admin/settings', 'Settings', 'settings'],
 ];
 
+const superLinks = [
+  ['/admin/branches', 'Branches', 'grid'],
+  ['/admin/admins', 'Branch admins', 'users'],
+];
+
 export default function AdminLayout({ title, children }) {
   const { admin, adminLogout } = useStore();
   const navigate = useNavigate();
@@ -32,7 +37,7 @@ export default function AdminLayout({ title, children }) {
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-56 flex-col bg-gradient-to-b from-maroon to-maroon-deep p-3 text-white transition lg:static lg:w-auto ${open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
         <Logo to="/" light compact />
         <nav className="mt-4 flex flex-1 flex-col gap-0.5">
-          {links.map(([to, label, icon]) => (
+          {[...links, ...(admin?.role === 'superadmin' ? superLinks : [])].map(([to, label, icon]) => (
             <NavLink key={to} to={to} end={to === '/admin'} onClick={() => setOpen(false)} className={({ isActive }) => `flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] ${isActive ? 'bg-white/15 text-white' : 'text-rose-100 hover:bg-white/10'}`}>
               <Icon name={icon} size={15} /> {label}
             </NavLink>
@@ -51,7 +56,7 @@ export default function AdminLayout({ title, children }) {
           </form>
           <div className="ml-auto flex items-center gap-2 md:ml-0">
             <span className="grid h-8 w-8 place-items-center rounded-full bg-maroon text-xs font-bold text-white">A</span>
-            <span className="hidden text-sm font-semibold sm:inline">{admin?.name || 'Admin'}</span>
+            <span className="hidden text-sm font-semibold sm:inline">{admin?.role === 'superadmin' ? 'Super admin' : (admin?.name || 'Admin')}</span>
           </div>
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">{children}</div>

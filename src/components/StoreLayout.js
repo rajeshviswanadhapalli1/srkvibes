@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
 import Icon from './Icons';
 import { useStore } from '../context/StoreContext';
@@ -14,7 +14,9 @@ const links = [
 ];
 
 export default function StoreLayout({ children }) {
-  const { cart, user, settings } = useStore();
+  const { cart, user, settings, branches } = useStore();
+  const location = useLocation();
+  const branch = (branches || []).find((item) => item.id === location.pathname.split('/')[1]);
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -40,7 +42,7 @@ export default function StoreLayout({ children }) {
     <div className="min-h-screen pb-24">
       <header className="sticky top-0 z-30 px-4 pt-3 sm:px-6">
         <div className="page-wrap flex items-center gap-3 rounded-2xl bg-white/90 px-3 py-2 shadow-card backdrop-blur sm:px-4">
-          <Logo />
+          <Logo to={branch ? `/${branch.id}` : '/'} name={branch?.name || settings.logoName || 'SRK Vibes'} image={branch?.logo || ''} />
           <button className="icon-btn ml-auto !h-9 !w-9 lg:hidden sm:!h-10 sm:!w-10" type="button" aria-label="Menu" onClick={() => setOpen((value) => !value)}>
             <Icon name={open ? 'close' : 'menu'} />
           </button>

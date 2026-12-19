@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { StoreProvider, useStore } from './context/StoreContext';
 import HomePage from './pages/HomePage';
+import BranchPage from './pages/BranchPage';
 import { CartPage, CheckoutPage, ProductPage, ProductsPage } from './pages/ShopPages';
 import { AccountPage, LoginPage, WishlistPage } from './pages/AccountPages';
 import { AboutPage, ContactPage, FaqPage, PrivacyPage, TermsPage } from './pages/InfoPages';
@@ -20,6 +21,8 @@ import {
   ReportsPage,
   SettingsPage,
   SoldOutPage,
+  BranchesPage,
+  BranchAdminsPage,
 } from './pages/AdminPages';
 import { loginPath } from './lib/paths';
 
@@ -66,6 +69,9 @@ function AppRoutes() {
       <Route path="/admin/offline-bills" element={<RequireAdmin><OfflineBillsPage /></RequireAdmin>} />
       <Route path="/admin/reports" element={<RequireAdmin><ReportsPage /></RequireAdmin>} />
       <Route path="/admin/settings" element={<RequireAdmin><SettingsPage /></RequireAdmin>} />
+      <Route path="/admin/branches" element={<RequireAdmin><BranchesPage /></RequireAdmin>} />
+      <Route path="/admin/admins" element={<RequireAdmin><BranchAdminsPage /></RequireAdmin>} />
+      <Route path="/:branchSlug" element={<BranchPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

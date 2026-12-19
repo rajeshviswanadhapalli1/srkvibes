@@ -22,7 +22,9 @@ const appSlice = createSlice({
     ready: false,
     error: '',
     products: [],
+    adminProducts: [],
     categories: [],
+    branches: [],
     collections: [],
     faqs: [],
     cart: [],
@@ -53,6 +55,7 @@ const appSlice = createSlice({
       state.showPrices = action.payload.showPrices !== false;
       state.faqs = action.payload.faqs || [];
       state.collections = action.payload.collections || [];
+      state.branches = action.payload.branches || state.branches;
     },
     setUser(state, action) {
       state.user = action.payload;
@@ -77,6 +80,9 @@ const appSlice = createSlice({
     },
     setProducts(state, action) {
       state.products = action.payload || [];
+    },
+    setAdminProducts(state, action) {
+      state.adminProducts = action.payload || [];
     },
     setCategories(state, action) {
       state.categories = action.payload || [];

@@ -124,7 +124,7 @@ export function AdminLoginPage() {
 }
 
 export function DashboardPage() {
-  const { products, orders, customers, offlineBills } = useStore();
+  const { adminProducts: products, orders, customers, offlineBills } = useStore();
   const revenue = orders.reduce((sum, order) => sum + Number(order.amount || 0), 0);
   const stats = [
     ['Products', products.length],
@@ -166,7 +166,8 @@ export function DashboardPage() {
 }
 
 export function ProductsAdminPage() {
-  const { products, categories, saveProduct, deleteProduct } = useStore();
+  const { products: catalog, adminProducts: products, categories, branches, admin, saveProduct, deleteProduct } = useStore();
+  const superAdmin = admin?.role === 'superadmin';
   const [params] = useSearchParams();
   const q = (params.get('q') || '').toLowerCase();
   const [editing, setEditing] = useState(null);
@@ -184,6 +185,7 @@ export function ProductsAdminPage() {
       id: '',
       name: '',
       category: category?.id || '',
+      branch: superAdmin ? (branches[0]?.id || 'srkvibes') : (admin?.branch || ''),
       description: '',
       image: category?.image || '',
       selectedSizes: category?.sizes || [],
@@ -200,7 +202,7 @@ export function ProductsAdminPage() {
       mrp: draft.mrp,
       stock: draft.stock,
       existing: [],
-      products,
+      products: catalog,
     });
     setImageFile(null);
     setFormError('');
@@ -240,7 +242,7 @@ export function ProductsAdminPage() {
       mrp: next.mrp,
       stock: next.stock,
       existing: draft.variants,
-      products,
+      products: catalog,
     });
     return next;
   }
@@ -276,11 +278,12 @@ export function ProductsAdminPage() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="text-rose-900/50"><tr><th className="py-2">Product</th><th>Category</th><th>Options</th><th>From</th><th>Stock</th><th>Status</th><th></th></tr></thead>
+            <thead className="text-rose-900/50"><tr><th className="py-2">Product</th><th>Branch</th><th>Category</th><th>Options</th><th>From</th><th>Stock</th><th>Status</th><th></th></tr></thead>
             <tbody>
               {visible.map((product) => (
                 <tr className="border-t border-rose-50" key={product.id}>
                   <td className="py-2"><div className="flex items-center gap-2">{product.image ? <img className="h-10 w-10 rounded-xl object-cover" src={product.image} alt="" /> : <span className="grid h-10 w-10 place-items-center rounded-xl bg-rose-50 text-[10px]">No img</span>}{product.name}</div></td>
+                  <td>{(branches || []).find((item) => item.id === product.branch)?.name || product.branch}</td>
                   <td>{categoryName(product.category, categories)}</td>
                   <td>{product.variants.length}</td>
                   <td>{formatINR(Math.min(...product.variants.map((variant) => variant.price)))}</td>
@@ -302,6 +305,13 @@ export function ProductsAdminPage() {
             <div className="mb-3 flex items-center justify-between"><h2 className="font-display text-3xl">{editing.id ? 'Edit product' : 'Add product'}</h2><button className="icon-btn" type="button" onClick={() => setEditing(null)}><Icon name="close" /></button></div>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="field sm:col-span-2">Name<input className="input" required value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value })} /></label>
+              {superAdmin && (
+                <label className="field sm:col-span-2">Branch
+                  <select className="input" value={editing.branch || ''} onChange={(event) => setEditing({ ...editing, branch: event.target.value })}>
+                    {(branches || []).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="field">Category
                 <select className="input" value={editing.category} onChange={(event) => {
                   const category = categories.find((item) => item.id === event.target.value);
@@ -379,7 +389,8 @@ export function ProductsAdminPage() {
 }
 
 export function CategoriesPage() {
-  const { categories, addCategory } = useStore();
+  const { categories, addCategory, admin } = useStore();
+  const canEdit = admin?.role === 'superadmin';
   const [form, setForm] = useState({ id: '', name: '', sizeLabel: 'Size', sizes: '', colors: [], image: '' });
   const [imageFile, setImageFile] = useState(null);
   const [saved, setSaved] = useState('');
@@ -409,7 +420,7 @@ export function CategoriesPage() {
   return (
     <AdminLayout title="Categories">
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_280px]">
-      <form className="card grid gap-3 p-4 md:grid-cols-2" onSubmit={submit}>
+      {canEdit ? <form className="card grid gap-3 p-4 md:grid-cols-2" onSubmit={submit}>
         <h2 className="font-semibold md:col-span-2">Add or update a category</h2>
         <label className="field">Name<input className="input" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
         <label className="field">Size label<input className="input" value={form.sizeLabel} onChange={(event) => setForm({ ...form, sizeLabel: event.target.value })} /></label>
@@ -432,10 +443,10 @@ export function CategoriesPage() {
         <label className="field md:col-span-2">Category image<input className="input" type="file" accept="image/*" onChange={(event) => setImageFile(event.target.files?.[0] || null)} /></label>
         <button className="btn w-full md:w-auto" type="submit">Save category</button>
         {saved && <p className="text-sm text-emerald-700 md:col-span-2">{saved}</p>}
-      </form>
+      </form> : <p className="card p-4 text-sm text-rose-900/70">Categories are shared by every branch. Only the super admin can add or change them.</p>}
       <div className="grid grid-cols-2 gap-3">
         {categories.map((category) => (
-          <button className="card overflow-hidden text-left" type="button" key={category.id} onClick={() => setForm({
+          <button className="card overflow-hidden text-left" type="button" key={category.id} disabled={!canEdit} onClick={() => canEdit && setForm({
             id: category.id,
             name: category.name,
             sizeLabel: category.sizeLabel || 'Size',
@@ -473,11 +484,12 @@ export function OrdersPage() {
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="text-rose-900/50"><tr><th className="py-2">Order</th><th>Customer</th><th>Selection</th><th>Amount</th><th>Status</th></tr></thead>
+            <thead className="text-rose-900/50"><tr><th className="py-2">Order</th><th>Branch</th><th>Customer</th><th>Selection</th><th>Amount</th><th>Status</th></tr></thead>
             <tbody>
               {visible.map((order) => (
                 <tr className="border-t border-rose-50 align-top" key={order.id}>
                   <td className="py-2">{order.id}<div className="text-xs text-rose-900/40">{order.channel} · {order.date}</div></td>
+                  <td>{order.branch || 'srkvibes'}</td>
                   <td>{order.customer}</td>
                   <td>{(order.items || []).map((item) => `${item.name} · ${item.size || ''} ${item.color || ''} × ${item.qty}`).join('; ') || '—'}</td>
                   <td>{formatINR(order.amount)}</td>
@@ -566,7 +578,7 @@ export function PaymentsPage() {
 }
 
 export function InventoryPage() {
-  const { products, updateVariantStock } = useStore();
+  const { adminProducts: products, updateVariantStock } = useStore();
   const rows = products.flatMap((product) => product.variants.map((variant) => ({ product, variant })));
   return (
     <AdminLayout title="Inventory">
@@ -591,7 +603,7 @@ export function InventoryPage() {
 }
 
 export function SoldOutPage() {
-  const { products, updateVariantStock } = useStore();
+  const { adminProducts: products, updateVariantStock } = useStore();
   const rows = products.flatMap((product) => product.variants.filter((variant) => variant.stock === 0).map((variant) => ({ product, variant })));
   return (
     <AdminLayout title="Sold out">
@@ -617,7 +629,7 @@ export function SoldOutPage() {
 }
 
 export function BarcodesPage() {
-  const { products } = useStore();
+  const { adminProducts: products } = useStore();
   const rows = products.flatMap((product) => product.variants.map((variant) => ({ product, variant })));
   return (
     <AdminLayout title="Barcodes">
@@ -638,7 +650,7 @@ export function BarcodesPage() {
 }
 
 export function OfflineBillingPage() {
-  const { products, findByBarcode, createOfflineBill } = useStore();
+  const { adminProducts: products, findByBarcode, createOfflineBill } = useStore();
   const [code, setCode] = useState('');
   const [lines, setLines] = useState([]);
   const [customer, setCustomer] = useState('');
@@ -813,7 +825,7 @@ export function OfflineBillsPage() {
 }
 
 export function ReportsPage() {
-  const { orders, products, customers } = useStore();
+  const { orders, adminProducts: products, customers } = useStore();
   const revenue = orders.reduce((sum, order) => sum + Number(order.amount || 0), 0);
   return (
     <AdminLayout title="Reports">
@@ -829,10 +841,36 @@ export function ReportsPage() {
 }
 
 export function SettingsPage() {
-  const { settings, updateSettings, showPrices, setShowPrices, uploadPaymentQr } = useStore();
+  const { settings, updateSettings, showPrices, setShowPrices, uploadPaymentQr, admin, branches, saveBranch } = useStore();
+  const ownBranch = (branches || []).find((item) => item.id === admin?.branch);
+  const [branchName, setBranchName] = useState(ownBranch?.name || '');
+  const [branchLogo, setBranchLogo] = useState(null);
+  const [branchSaved, setBranchSaved] = useState('');
   const [form, setForm] = useState(settings);
   const [qrFile, setQrFile] = useState(null);
   const [saved, setSaved] = useState('');
+  if (admin?.role !== 'superadmin') {
+    return (
+      <AdminLayout title="Branch">
+        <form className="card max-w-xl p-4" onSubmit={async (event) => {
+          event.preventDefault();
+          try {
+            await saveBranch({ id: admin.branch, name: branchName }, branchLogo);
+            setBranchSaved('Branch name and logo saved.');
+          } catch (error) {
+            setBranchSaved(error.message);
+          }
+        }}>
+          <h2 className="mb-3 font-semibold">This branch</h2>
+          <label className="field">Branch name<input className="input" value={branchName} onChange={(event) => setBranchName(event.target.value)} /></label>
+          <label className="field mt-3">Logo<input className="input" type="file" accept="image/*" onChange={(event) => setBranchLogo(event.target.files?.[0] || null)} /></label>
+          {ownBranch?.logo && <img className="mt-3 h-16 w-16 rounded-2xl object-cover" src={ownBranch.logo} alt="" />}
+          <button className="btn mt-3" type="submit">Save branch</button>
+          {branchSaved && <p className="mt-2 text-sm text-emerald-700">{branchSaved}</p>}
+        </form>
+      </AdminLayout>
+    );
+  }
   return (
     <AdminLayout title="Settings">
       <div className="grid items-start gap-3 lg:grid-cols-2">
@@ -876,6 +914,103 @@ export function SettingsPage() {
         </form>
       </div>
       {saved && <p className="text-sm text-emerald-700">{saved}</p>}
+    </AdminLayout>
+  );
+}
+
+export function BranchesPage() {
+  const { branches, saveBranch, admin } = useStore();
+  const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
+  const [logo, setLogo] = useState(null);
+  const [message, setMessage] = useState('');
+  if (admin?.role !== 'superadmin') return <AdminLayout title="Branches"><p className="card p-4">Only the super admin can add branches.</p></AdminLayout>;
+  return (
+    <AdminLayout title="Branches">
+      <form className="card grid gap-3 p-4 md:grid-cols-2" onSubmit={async (event) => {
+        event.preventDefault();
+        try {
+          await saveBranch({ name, slug }, logo);
+          setName('');
+          setSlug('');
+          setLogo(null);
+          setMessage(`${name} is ready at /${slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.`);
+        } catch (error) {
+          setMessage(error.message);
+        }
+      }}>
+        <h2 className="font-semibold md:col-span-2">Add a branch</h2>
+        <label className="field">Branch name<input className="input" required value={name} onChange={(event) => setName(event.target.value)} /></label>
+        <label className="field">Link<input className="input" placeholder="karthikeya" value={slug} onChange={(event) => setSlug(event.target.value)} /></label>
+        <label className="field md:col-span-2">Logo<input className="input" type="file" accept="image/*" required onChange={(event) => setLogo(event.target.files?.[0] || null)} /></label>
+        <button className="btn" type="submit">Save branch</button>
+        {message && <p className="text-sm text-emerald-700 md:col-span-2">{message}</p>}
+      </form>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {(branches || []).map((branch) => (
+          <article className="card flex items-center gap-3 p-3" key={branch.id}>
+            {branch.logo ? <img className="h-14 w-14 rounded-2xl object-cover" src={branch.logo} alt="" /> : <span className="grid h-14 w-14 place-items-center rounded-2xl bg-rose-50 text-xs">Logo</span>}
+            <div>
+              <strong>{branch.name}</strong>
+              <p className="text-sm text-rose-900/60">/{branch.id}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    </AdminLayout>
+  );
+}
+
+export function BranchAdminsPage() {
+  const { branches, createBranchAdmin, listBranchAdmins, admin } = useStore();
+  const [admins, setAdmins] = useState([]);
+  const [form, setForm] = useState({ name: '', email: '', password: '', branch: '' });
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    if (admin?.role === 'superadmin') listBranchAdmins().then(setAdmins).catch((error) => setMessage(error.message));
+  }, [admin?.role, listBranchAdmins]);
+  if (admin?.role !== 'superadmin') return <AdminLayout title="Branch admins"><p className="card p-4">Only the super admin can create branch admins.</p></AdminLayout>;
+  return (
+    <AdminLayout title="Branch admins">
+      <form className="card grid gap-3 p-4 md:grid-cols-2" onSubmit={async (event) => {
+        event.preventDefault();
+        try {
+          await createBranchAdmin(form);
+          setAdmins(await listBranchAdmins());
+          setForm({ name: '', email: '', password: '', branch: form.branch });
+          setMessage(`${form.name} can sign in at the admin login.`);
+        } catch (error) {
+          setMessage(error.message);
+        }
+      }}>
+        <h2 className="font-semibold md:col-span-2">Create a branch admin</h2>
+        <label className="field">Name<input className="input" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+        <label className="field">Email<input className="input" type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+        <label className="field">Password<input className="input" type="password" required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
+        <label className="field">Branch
+          <select className="input" required value={form.branch} onChange={(event) => setForm({ ...form, branch: event.target.value })}>
+            <option value="">Choose branch</option>
+            {(branches || []).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+          </select>
+        </label>
+        <button className="btn" type="submit">Create admin</button>
+        {message && <p className="text-sm text-emerald-700 md:col-span-2">{message}</p>}
+      </form>
+      <div className="card overflow-x-auto p-4">
+        <table className="w-full text-left text-sm">
+          <thead className="text-rose-900/50"><tr><th className="py-2">Name</th><th>Email</th><th>Role</th><th>Branch</th></tr></thead>
+          <tbody>
+            {admins.map((item) => (
+              <tr className="border-t border-rose-50" key={item.id}>
+                <td className="py-2">{item.name}</td>
+                <td>{item.email}</td>
+                <td>{item.role === 'superadmin' ? 'Super admin' : 'Branch admin'}</td>
+                <td>{item.branch || 'All branches'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </AdminLayout>
   );
 }

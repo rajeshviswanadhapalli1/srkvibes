@@ -16,7 +16,7 @@ const PRICE_BANDS = [
 ];
 
 export function ProductsPage() {
-  const { products, categories } = useStore();
+  const { products, categories, branches } = useStore();
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(1);
   const [bands, setBands] = useState([]);
@@ -29,7 +29,8 @@ export function ProductsPage() {
 
   const filtered = useMemo(() => {
     let list = products.filter((product) => {
-      const text = `${product.name} ${categoryName(product.category, categories)}`.toLowerCase();
+      const branchName = (branches || []).find((item) => item.id === product.branch)?.name || '';
+      const text = `${product.name} ${categoryName(product.category, categories)} ${branchName}`.toLowerCase();
       const price = Math.min(...product.variants.map((variant) => variant.price));
       const inStock = productStock(product) > 0;
       const matchesBand = !bands.length || bands.some((id) => {
@@ -46,7 +47,7 @@ export function ProductsPage() {
     if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
     if (sort === 'popular') list = [...list].sort((a, b) => b.rating - a.rating);
     return list;
-  }, [products, categories, q, activeCategory, bands, stockOn, stockOff, sort]);
+  }, [products, categories, branches, q, activeCategory, bands, stockOn, stockOff, sort]);
 
   const pageSize = 8;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -141,7 +142,7 @@ export function ProductsPage() {
 export function ProductPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { products, categories, user, addToCart, toggleWishlist, wishlist, showPrices } = useStore();
+  const { products, categories, branches, user, addToCart, toggleWishlist, wishlist, showPrices } = useStore();
   const product = products.find((item) => item.id === id);
   const [photo, setPhoto] = useState(0);
   const [size, setSize] = useState('');
@@ -211,7 +212,7 @@ export function ProductPage() {
             </div>
           </div>
           <div>
-            <p className="text-sm text-rose-900/50">{categoryName(product.category, categories)}</p>
+            <p className="text-sm text-rose-900/50">{categoryName(product.category, categories)}{(branches || []).find((item) => item.id === product.branch) ? ` · ${(branches || []).find((item) => item.id === product.branch).name}` : ''}</p>
             <h1 className="mt-1 font-display text-3xl sm:text-4xl">{product.name}</h1>
             <p className="mt-2 flex items-center gap-1 text-gold"><Icon name="star" size={16} /> {product.rating} <span className="text-rose-900/50">({product.reviews} reviews)</span></p>
             {showPrices && variant && (
@@ -288,7 +289,12 @@ export function CartPage() {
   const { setCartQty, clearCart, showPrices } = useStore();
   const lines = useLines();
   const subtotal = lines.reduce((sum, line) => sum + line.variant.price * line.qty, 0);
-  const shipping = subtotal === 0 || subtotal > 2000 ? 0 : 49;
+  const branchTotals = lines.reduce((groups, line) => {
+    const branch = line.product.branch || 'srkvibes';
+    groups[branch] = (groups[branch] || 0) + line.variant.price * line.qty;
+    return groups;
+  }, {});
+  const shipping = Object.values(branchTotals).reduce((sum, amount) => sum + (amount > 2000 ? 0 : 49), 0);
 
   return (
     <StoreLayout>
@@ -338,6 +344,8 @@ export function CheckoutPage() {
   const lines = useLines();
   const [form, setForm] = useState({ fullName: user?.name || '', phone: '', email: user?.email || '', address: '', city: '', state: '', pincode: '' });
   const [order, setOrder] = useState(null);
+  const [queue, setQueue] = useState([]);
+  const [payIndex, setPayIndex] = useState(0);
   const [qrUrl, setQrUrl] = useState('');
   const [upiUrl, setUpiUrl] = useState('');
   const [amountFilled, setAmountFilled] = useState(false);
@@ -347,7 +355,12 @@ export function CheckoutPage() {
   const paymentStatusRef = useRef(paymentStatus);
   paymentStatusRef.current = paymentStatus;
   const subtotal = lines.reduce((sum, line) => sum + line.variant.price * line.qty, 0);
-  const shipping = subtotal > 2000 || subtotal === 0 ? 0 : 49;
+  const branchTotals = lines.reduce((groups, line) => {
+    const branch = line.product.branch || 'srkvibes';
+    groups[branch] = (groups[branch] || 0) + line.variant.price * line.qty;
+    return groups;
+  }, {});
+  const shipping = Object.values(branchTotals).reduce((sum, amount) => sum + (amount > 2000 ? 0 : 49), 0);
 
   function update(key, value) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -365,10 +378,14 @@ export function CheckoutPage() {
       setError(result.message);
       return;
     }
-    setOrder(result.order);
-    setQrUrl(result.payment?.qrUrl || '');
-    setUpiUrl(result.payment?.upiUrl || '');
-    setAmountFilled(Boolean(result.payment?.amountFilled));
+    const orders = result.orders?.length ? result.orders : [result.order];
+    const payments = result.payments?.length ? result.payments : [result.payment];
+    setQueue(orders.map((item, index) => ({ order: item, payment: payments[index] })));
+    setPayIndex(0);
+    setOrder(orders[0]);
+    setQrUrl(payments[0]?.qrUrl || '');
+    setUpiUrl(payments[0]?.upiUrl || '');
+    setAmountFilled(Boolean(payments[0]?.amountFilled));
     setOutcome('waiting');
   }
 
@@ -379,6 +396,16 @@ export function CheckoutPage() {
       const response = await paymentStatusRef.current(order.id);
       if (!active || response.pending) return;
       setOrder((current) => response.order || current);
+      if (response.ok && payIndex + 1 < queue.length) {
+        const next = queue[payIndex + 1];
+        setPayIndex((value) => value + 1);
+        setOrder(next.order);
+        setQrUrl(next.payment?.qrUrl || '');
+        setUpiUrl(next.payment?.upiUrl || '');
+        setAmountFilled(Boolean(next.payment?.amountFilled));
+        setUtr('');
+        return;
+      }
       setOutcome(response.ok ? 'success' : 'failure');
     }
     check();
@@ -387,7 +414,7 @@ export function CheckoutPage() {
       active = false;
       clearInterval(timer);
     };
-  }, [outcome, order?.id]);
+  }, [outcome, order?.id, payIndex, queue]);
 
   async function sendUtr(event) {
     event.preventDefault();
@@ -428,6 +455,7 @@ export function CheckoutPage() {
         ) : outcome === 'waiting' ? (
           <div className="card mx-auto max-w-lg p-8 text-center">
             <h2 className="font-display text-3xl">Scan to pay</h2>
+            {queue.length > 1 && <p className="mt-2 text-sm font-semibold">Payment {payIndex + 1} of {queue.length}. Each branch is paid on its own order.</p>}
             <p className="mt-2 text-sm text-rose-900/70">{amountFilled ? `Scan this QR or open your UPI app. PhonePe and GPay fill ${formatINR(order.amount)} for order ${order.id} automatically.` : `Pay exactly ${formatINR(order.amount)} for order ${order.id}. Add the shop UPI ID in Settings so the next QR fills this amount automatically.`}</p>
             {qrUrl && <img className="mx-auto mt-5 h-56 w-56 rounded-2xl border border-rose-100 object-contain" src={qrUrl} alt="Payment QR" />}
             {upiUrl && <a className="btn mt-4" href={upiUrl}>Open {formatINR(order.amount)} in PhonePe or GPay</a>}
