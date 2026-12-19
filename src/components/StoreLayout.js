@@ -1,27 +1,37 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import Logo from './Logo';
 import Icon from './Icons';
 import { useStore } from '../context/StoreContext';
 import { loginPath } from '../lib/paths';
-
-const links = [
-  ['/', 'Home'],
-  ['/products', 'Products'],
-  ['/about', 'About'],
-  ['/contact', 'Contact'],
-  ['/faq', 'FAQ'],
-];
+import { findBranch, rememberBranch, rememberedBranch, shopHome, shopProducts, slugFromPath } from '../lib/branch';
 
 export default function StoreLayout({ children }) {
-  const { cart, user, settings, branches } = useStore();
+  const { cart, user, settings, branches, products } = useStore();
   const location = useLocation();
-  const branch = (branches || []).find((item) => item.id === location.pathname.split('/')[1]);
+  const pathSlug = slugFromPath(location.pathname);
+  const productId = location.pathname.startsWith('/products/') ? location.pathname.split('/')[2] : '';
+  const productBranch = products.find((item) => item.id === productId)?.branch || '';
+  const activeSlug = pathSlug || productBranch || (location.pathname === '/' ? '' : rememberedBranch());
+  const branch = findBranch(branches, activeSlug);
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
-  const count = cart.reduce((sum, line) => sum + line.qty, 0);
+  const visibleCart = branch ? cart.filter((line) => products.find((item) => item.id === line.productId)?.branch === branch.id) : cart;
+  const count = visibleCart.reduce((sum, line) => sum + line.qty, 0);
+  const links = [
+    [shopHome(branch), 'Home'],
+    [shopProducts(branch), 'Products'],
+    ['/about', 'About'],
+    ['/contact', 'Contact'],
+    ['/faq', 'FAQ'],
+  ];
+
+  useEffect(() => {
+    if (location.pathname === '/') rememberBranch('');
+    else if (branch) rememberBranch(branch.id);
+  }, [location.pathname, branch]);
 
   function submitSearch(event) {
     event.preventDefault();
@@ -42,7 +52,7 @@ export default function StoreLayout({ children }) {
     <div className="min-h-screen pb-24">
       <header className="sticky top-0 z-30 px-4 pt-3 sm:px-6">
         <div className="page-wrap flex items-center gap-3 rounded-2xl bg-white/90 px-3 py-2 shadow-card backdrop-blur sm:px-4">
-          <Logo to={branch ? `/${branch.id}` : '/'} name={branch?.name || settings.logoName || 'SRK Vibes'} image={branch?.logo || ''} />
+          <Logo to={shopHome(branch)} name={branch?.name || settings.logoName || 'SRK Vibes'} image={branch?.logo || ''} />
           <button className="icon-btn ml-auto !h-9 !w-9 lg:hidden sm:!h-10 sm:!w-10" type="button" aria-label="Menu" onClick={() => setOpen((value) => !value)}>
             <Icon name={open ? 'close' : 'menu'} />
           </button>
@@ -51,7 +61,7 @@ export default function StoreLayout({ children }) {
               <NavLink
                 key={to}
                 to={to}
-                end={to === '/'}
+                end={to === '/' || to === shopHome(branch)}
                 onClick={() => setOpen(false)}
                 className={({ isActive }) => `rounded-xl px-3 py-2 text-sm font-medium ${isActive ? 'bg-rose-50 text-maroon' : 'text-rose-900/70 hover:bg-rose-50 hover:text-maroon'}`}
               >
@@ -88,7 +98,7 @@ export default function StoreLayout({ children }) {
       <main className="pt-6">{children}</main>
       <footer className="mt-16">
         <div className="page-wrap flex flex-col items-center justify-between gap-4 rounded-t-[2rem] bg-gradient-to-r from-maroon-deep to-maroon px-6 py-6 text-white sm:flex-row">
-          <Logo to="/" light />
+          <Logo to={shopHome(branch)} name={branch?.name || 'SRK Vibes'} image={branch?.logo || ''} light />
           <p className="font-script text-3xl sm:text-4xl">Elegant Gifting... Enriching Moments...</p>
           <div className="flex flex-wrap justify-center gap-4 text-sm font-semibold">
             <Link to="/faq">FAQ</Link>

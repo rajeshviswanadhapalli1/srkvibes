@@ -7,6 +7,7 @@ import Icon from '../components/Icons';
 import { categoryName, colorsFor, formatINR, matchVariant, productStock, sizesOf } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { loginPath } from '../lib/paths';
+import { rememberedBranch } from '../lib/branch';
 
 const PRICE_BANDS = [
   { id: '0-500', label: '₹0 – ₹500', min: 0, max: 500 },
@@ -17,6 +18,7 @@ const PRICE_BANDS = [
 
 export function ProductsPage() {
   const { products, categories, branches } = useStore();
+  const { branchSlug } = useParams();
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(1);
   const [bands, setBands] = useState([]);
@@ -26,9 +28,13 @@ export function ProductsPage() {
   const q = params.get('q') || '';
   const activeCategory = params.get('category') || '';
   const sort = params.get('sort') || 'popular';
+  const branch = (branches || []).find((item) => item.id === branchSlug);
+  const searching = Boolean(q.trim());
+  const scoped = searching ? products : products.filter((product) => !branchSlug || product.branch === branchSlug);
+  const visibleCategories = categories.filter((category) => scoped.some((product) => product.category === category.id) || searching);
 
   const filtered = useMemo(() => {
-    let list = products.filter((product) => {
+    let list = scoped.filter((product) => {
       const branchName = (branches || []).find((item) => item.id === product.branch)?.name || '';
       const text = `${product.name} ${categoryName(product.category, categories)} ${branchName}`.toLowerCase();
       const price = Math.min(...product.variants.map((variant) => variant.price));
@@ -47,7 +53,7 @@ export function ProductsPage() {
     if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
     if (sort === 'popular') list = [...list].sort((a, b) => b.rating - a.rating);
     return list;
-  }, [products, categories, branches, q, activeCategory, bands, stockOn, stockOff, sort]);
+  }, [scoped, categories, branches, q, activeCategory, bands, stockOn, stockOff, sort]);
 
   const pageSize = 8;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -66,8 +72,8 @@ export function ProductsPage() {
     <StoreLayout>
       <div className="page-wrap">
         <div className="mb-4">
-          <h1 className="font-display text-3xl sm:text-4xl">All Products</h1>
-          <p className="text-rose-900/60">Frames, toys, hampers and festive gifts</p>
+          <h1 className="font-display text-3xl sm:text-4xl">{searching ? 'Search results' : (branch ? branch.name : 'All Products')}</h1>
+          <p className="text-rose-900/60">{searching ? 'Gifts from every branch. Open the branch link on a gift to shop that branch.' : (branch ? 'Gifts from this branch' : 'Frames, toys, hampers and festive gifts')}</p>
         </div>
         <div className="grid gap-4 lg:grid-cols-[260px_1fr] lg:gap-6">
           <aside>
@@ -87,7 +93,7 @@ export function ProductsPage() {
               </div>
               <div className="card p-4">
                 <h2 className="mb-2 text-sm font-semibold">Categories</h2>
-                {categories.map((category) => (
+                {visibleCategories.map((category) => (
                   <label className="flex items-center gap-2 py-1.5 text-sm" key={category.id}>
                     <input type="checkbox" checked={activeCategory === category.id} onChange={() => setQuery('category', activeCategory === category.id ? '' : category.id)} />
                     {category.name}
@@ -173,7 +179,8 @@ export function ProductPage() {
   const colorOptions = colorsFor(product, size);
   const variant = matchVariant(product, size, color);
   const category = categories.find((item) => item.id === product.category);
-  const related = products.filter((item) => item.category === product.category && item.id !== product.id).slice(0, 3);
+  const related = products.filter((item) => item.branch === product.branch && item.category === product.category && item.id !== product.id).slice(0, 3);
+  const branch = (branches || []).find((item) => item.id === product.branch);
   const saved = wishlist.includes(product.id);
 
   function chooseSize(nextSize) {
@@ -212,8 +219,17 @@ export function ProductPage() {
             </div>
           </div>
           <div>
-            <p className="text-sm text-rose-900/50">{categoryName(product.category, categories)}{(branches || []).find((item) => item.id === product.branch) ? ` · ${(branches || []).find((item) => item.id === product.branch).name}` : ''}</p>
-            <h1 className="mt-1 font-display text-3xl sm:text-4xl">{product.name}</h1>
+            <p className="text-sm text-rose-900/50">{categoryName(product.category, categories)}</p>
+            {branch && (
+              <Link className="mt-3 flex items-center gap-3 rounded-2xl border border-rose-100 bg-rose-50/60 p-3" to={`/${branch.id}`}>
+                {branch.logo ? <img className="h-12 w-12 rounded-2xl object-cover" src={branch.logo} alt="" /> : null}
+                <span>
+                  <strong className="block">{branch.name}</strong>
+                  <span className="text-sm text-maroon">/{branch.id}</span>
+                </span>
+              </Link>
+            )}
+            <h1 className="mt-3 font-display text-3xl sm:text-4xl">{product.name}</h1>
             <p className="mt-2 flex items-center gap-1 text-gold"><Icon name="star" size={16} /> {product.rating} <span className="text-rose-900/50">({product.reviews} reviews)</span></p>
             {showPrices && variant && (
               <p className="mt-3 flex flex-wrap items-baseline gap-3">
@@ -278,11 +294,12 @@ export function ProductPage() {
 
 function useLines() {
   const { cart, products } = useStore();
+  const branchSlug = rememberedBranch();
   return cart.map((line) => {
     const product = products.find((item) => item.id === line.productId);
     const variant = product?.variants?.find((item) => item.id === line.variantId);
     return product && variant ? { ...line, product, variant } : null;
-  }).filter(Boolean);
+  }).filter((line) => line && (!branchSlug || line.product.branch === branchSlug));
 }
 
 export function CartPage() {
@@ -307,7 +324,7 @@ export function CartPage() {
               <h2 className="text-lg font-semibold">Items</h2>
               {lines.length > 0 && <button className="btn-ghost btn-sm" type="button" onClick={clearCart}>Clear cart</button>}
             </div>
-            {lines.length === 0 && <p className="py-8 text-center text-rose-900/60">Your cart is waiting for a gift. <Link className="text-maroon" to="/products">Browse products</Link></p>}
+            {lines.length === 0 && <p className="py-8 text-center text-rose-900/60">Your cart is waiting for a gift. <Link className="text-maroon" to={rememberedBranch() ? `/${rememberedBranch()}/products` : '/products'}>Browse products</Link></p>}
             {lines.map((line) => (
               <div className="grid grid-cols-[84px_1fr] gap-3 border-b border-rose-50 py-4 sm:grid-cols-[84px_1fr_auto]" key={line.variantId}>
                 <ZoomImage src={line.product.image} alt="" className="h-20 w-20 rounded-2xl" />
@@ -373,7 +390,7 @@ export function CheckoutPage() {
       return;
     }
     setError('');
-    const result = await placeOnlineOrder(form);
+    const result = await placeOnlineOrder({ ...form, branch: rememberedBranch() });
     if (!result.ok) {
       setError(result.message);
       return;
@@ -455,8 +472,9 @@ export function CheckoutPage() {
         ) : outcome === 'waiting' ? (
           <div className="card mx-auto max-w-lg p-8 text-center">
             <h2 className="font-display text-3xl">Scan to pay</h2>
+            <p className="mt-2 text-sm font-semibold">{queue[payIndex]?.payment?.branchName || 'This branch'} QR</p>
             {queue.length > 1 && <p className="mt-2 text-sm font-semibold">Payment {payIndex + 1} of {queue.length}. Each branch is paid on its own order.</p>}
-            <p className="mt-2 text-sm text-rose-900/70">{amountFilled ? `Scan this QR or open your UPI app. PhonePe and GPay fill ${formatINR(order.amount)} for order ${order.id} automatically.` : `Pay exactly ${formatINR(order.amount)} for order ${order.id}. Add the shop UPI ID in Settings so the next QR fills this amount automatically.`}</p>
+            <p className="mt-2 text-sm text-rose-900/70">{amountFilled ? `Scan this QR or open your UPI app. PhonePe and GPay fill ${formatINR(order.amount)} for order ${order.id} automatically.` : `Pay exactly ${formatINR(order.amount)} for order ${order.id}. This branch admin needs to add the UPI ID in Settings so the next QR fills this amount automatically.`}</p>
             {qrUrl && <img className="mx-auto mt-5 h-56 w-56 rounded-2xl border border-rose-100 object-contain" src={qrUrl} alt="Payment QR" />}
             {upiUrl && <a className="btn mt-4" href={upiUrl}>Open {formatINR(order.amount)} in PhonePe or GPay</a>}
             <p className="mt-4 text-sm font-semibold">Waiting for payment confirmation</p>

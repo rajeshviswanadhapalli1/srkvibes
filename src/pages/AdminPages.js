@@ -112,12 +112,12 @@ export function AdminLoginPage() {
       <form className="card w-full max-w-md p-6 sm:p-8" onSubmit={submit}>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-maroon-soft">SRK Vibes</p>
         <h1 className="mt-2 font-display text-4xl">Admin login</h1>
-        <p className="mt-2 text-sm text-rose-900/60">The shop does not show this page. Sign in to manage products, bills and stock.</p>
+        <p className="mt-2 text-sm text-rose-900/60">Super admin and branch admins both sign in here. Use the email and password saved for that account.</p>
         <label className="field mt-5">Email<input className="input" type="email" value={email} onChange={(event) => setEmail(event.target.value)} /></label>
         <label className="field mt-3">Password<input className="input" type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
         {error && <p className="mt-3 text-sm text-rose-700">{error}</p>}
         <button className="btn mt-5 w-full" type="submit">Enter dashboard</button>
-        <p className="mt-4 text-xs text-rose-900/50">Admin email: {ADMIN_EMAIL}</p>
+        <p className="mt-4 text-xs text-rose-900/50">Super admin email: {ADMIN_EMAIL}. A branch admin uses the email created for that branch.</p>
       </form>
     </div>
   );
@@ -841,33 +841,57 @@ export function ReportsPage() {
 }
 
 export function SettingsPage() {
-  const { settings, updateSettings, showPrices, setShowPrices, uploadPaymentQr, admin, branches, saveBranch } = useStore();
-  const ownBranch = (branches || []).find((item) => item.id === admin?.branch);
+  const { settings, updateSettings, showPrices, setShowPrices, admin, branches, saveBranch, saveBranchPayment } = useStore();
+  const ownBranch = (branches || []).find((item) => item.id === (admin?.role === 'superadmin' ? 'srkvibes' : admin?.branch));
   const [branchName, setBranchName] = useState(ownBranch?.name || '');
   const [branchLogo, setBranchLogo] = useState(null);
   const [branchSaved, setBranchSaved] = useState('');
   const [form, setForm] = useState(settings);
+  const [payForm, setPayForm] = useState({ upiId: ownBranch?.upiId || settings.upiId || '', upiName: ownBranch?.upiName || settings.upiName || '' });
   const [qrFile, setQrFile] = useState(null);
   const [saved, setSaved] = useState('');
+  useEffect(() => {
+    setBranchName(ownBranch?.name || '');
+    setPayForm({ upiId: ownBranch?.upiId || settings.upiId || '', upiName: ownBranch?.upiName || settings.upiName || '' });
+  }, [ownBranch?.name, ownBranch?.upiId, ownBranch?.upiName, settings.upiId, settings.upiName]);
   if (admin?.role !== 'superadmin') {
     return (
       <AdminLayout title="Branch">
-        <form className="card max-w-xl p-4" onSubmit={async (event) => {
-          event.preventDefault();
-          try {
-            await saveBranch({ id: admin.branch, name: branchName }, branchLogo);
-            setBranchSaved('Branch name and logo saved.');
-          } catch (error) {
-            setBranchSaved(error.message);
-          }
-        }}>
-          <h2 className="mb-3 font-semibold">This branch</h2>
-          <label className="field">Branch name<input className="input" value={branchName} onChange={(event) => setBranchName(event.target.value)} /></label>
-          <label className="field mt-3">Logo<input className="input" type="file" accept="image/*" onChange={(event) => setBranchLogo(event.target.files?.[0] || null)} /></label>
-          {ownBranch?.logo && <img className="mt-3 h-16 w-16 rounded-2xl object-cover" src={ownBranch.logo} alt="" />}
-          <button className="btn mt-3" type="submit">Save branch</button>
-          {branchSaved && <p className="mt-2 text-sm text-emerald-700">{branchSaved}</p>}
-        </form>
+        <div className="grid items-start gap-3 lg:grid-cols-2">
+          <form className="card p-4" onSubmit={async (event) => {
+            event.preventDefault();
+            try {
+              await saveBranch({ id: admin.branch, name: branchName }, branchLogo);
+              setBranchSaved('Branch name and logo saved.');
+            } catch (error) {
+              setBranchSaved(error.message);
+            }
+          }}>
+            <h2 className="mb-3 font-semibold">This branch</h2>
+            <label className="field">Branch name<input className="input" value={branchName} onChange={(event) => setBranchName(event.target.value)} /></label>
+            <label className="field mt-3">Logo<input className="input" type="file" accept="image/*" onChange={(event) => setBranchLogo(event.target.files?.[0] || null)} /></label>
+            {ownBranch?.logo && <img className="mt-3 h-16 w-16 rounded-2xl object-cover" src={ownBranch.logo} alt="" />}
+            <button className="btn mt-3" type="submit">Save branch</button>
+            {branchSaved && <p className="mt-2 text-sm text-emerald-700">{branchSaved}</p>}
+          </form>
+          <form className="card p-4" onSubmit={async (event) => {
+            event.preventDefault();
+            try {
+              await saveBranchPayment({ branch: admin.branch, upiId: payForm.upiId, upiName: payForm.upiName }, qrFile);
+              setQrFile(null);
+              setBranchSaved('Payment QR saved. Checkout for this branch uses this UPI ID.');
+            } catch (error) {
+              setBranchSaved(error.message);
+            }
+          }}>
+            <h2 className="mb-3 font-semibold">UPI payment</h2>
+            <label className="field">UPI ID<input className="input" placeholder="name@okbank" value={payForm.upiId} onChange={(event) => setPayForm({ ...payForm, upiId: event.target.value.trim() })} /></label>
+            <label className="field mt-3">Name on the payment<input className="input" value={payForm.upiName} onChange={(event) => setPayForm({ ...payForm, upiName: event.target.value })} /></label>
+            <label className="field mt-3">Spare QR image<input className="input" type="file" accept="image/*" onChange={(event) => setQrFile(event.target.files?.[0] || null)} /></label>
+            {ownBranch?.paymentQrUrl && <img className="mt-3 h-24 w-24 rounded-2xl border border-rose-100 object-contain" src={ownBranch.paymentQrUrl} alt="Branch payment QR" />}
+            <button className="btn mt-3" type="submit">Save payment</button>
+          </form>
+        </div>
       </AdminLayout>
     );
   }
@@ -892,10 +916,8 @@ export function SettingsPage() {
         <form className="card p-4" onSubmit={async (event) => {
           event.preventDefault();
           await updateSettings(form);
-          if (qrFile) {
-            await uploadPaymentQr(qrFile);
-            setQrFile(null);
-          }
+          await saveBranchPayment({ branch: 'srkvibes', upiId: form.upiId, upiName: form.upiName }, qrFile);
+          if (qrFile) setQrFile(null);
           setSaved('Payment settings saved.');
         }}>
           <h2 className="mb-3 font-semibold">UPI payment</h2>
@@ -962,9 +984,10 @@ export function BranchesPage() {
 }
 
 export function BranchAdminsPage() {
-  const { branches, createBranchAdmin, listBranchAdmins, admin } = useStore();
+  const { createBranchAdmin, listBranchAdmins, admin } = useStore();
   const [admins, setAdmins] = useState([]);
-  const [form, setForm] = useState({ name: '', email: '', password: '', branch: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', branchName: '', slug: '' });
+  const [logo, setLogo] = useState(null);
   const [message, setMessage] = useState('');
   useEffect(() => {
     if (admin?.role === 'superadmin') listBranchAdmins().then(setAdmins).catch((error) => setMessage(error.message));
@@ -975,10 +998,15 @@ export function BranchAdminsPage() {
       <form className="card grid gap-3 p-4 md:grid-cols-2" onSubmit={async (event) => {
         event.preventDefault();
         try {
-          await createBranchAdmin(form);
+          if (!logo) {
+            setMessage('Upload the branch logo.');
+            return;
+          }
+          const created = await createBranchAdmin(form, logo);
           setAdmins(await listBranchAdmins());
-          setForm({ name: '', email: '', password: '', branch: form.branch });
-          setMessage(`${form.name} can sign in at the admin login.`);
+          setForm({ name: '', email: '', password: '', branchName: '', slug: '' });
+          setLogo(null);
+          setMessage(`${form.name} can sign in at /admin/login. The branch opens at /${created.branch?.id || form.slug}.`);
         } catch (error) {
           setMessage(error.message);
         }
@@ -987,12 +1015,9 @@ export function BranchAdminsPage() {
         <label className="field">Name<input className="input" required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
         <label className="field">Email<input className="input" type="email" required value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
         <label className="field">Password<input className="input" type="password" required value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
-        <label className="field">Branch
-          <select className="input" required value={form.branch} onChange={(event) => setForm({ ...form, branch: event.target.value })}>
-            <option value="">Choose branch</option>
-            {(branches || []).map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-          </select>
-        </label>
+        <label className="field">Branch name<input className="input" required value={form.branchName} onChange={(event) => setForm({ ...form, branchName: event.target.value })} /></label>
+        <label className="field">Branch link<input className="input" placeholder="karthikeya" value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} /></label>
+        <label className="field md:col-span-2">Branch logo<input className="input" type="file" accept="image/*" required onChange={(event) => setLogo(event.target.files?.[0] || null)} /></label>
         <button className="btn" type="submit">Create admin</button>
         {message && <p className="text-sm text-emerald-700 md:col-span-2">{message}</p>}
       </form>

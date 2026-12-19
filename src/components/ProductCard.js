@@ -42,7 +42,7 @@ export default function ProductCard({ product }) {
           <Link to={`/products/${product.id}`}>{product.name}</Link>
         </h3>
         <p className="flex items-center gap-1 text-sm text-gold"><Icon name="star" size={14} /> {product.rating}</p>
-        {branch && <p className="text-xs font-semibold text-maroon">{branch.name}</p>}
+        {branch && <Link className="text-xs font-semibold text-maroon" to={`/${branch.id}`}>{branch.name}</Link>}
         <p className="text-xs text-rose-900/50">{product.variants.length} size & colour options</p>
         {showPrices && (
           <p className="flex flex-wrap items-baseline gap-x-2">

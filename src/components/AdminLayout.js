@@ -26,7 +26,8 @@ const superLinks = [
 ];
 
 export default function AdminLayout({ title, children }) {
-  const { admin, adminLogout } = useStore();
+  const { admin, adminLogout, branches } = useStore();
+  const branchName = (branches || []).find((item) => item.id === admin?.branch)?.name;
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -56,7 +57,7 @@ export default function AdminLayout({ title, children }) {
           </form>
           <div className="ml-auto flex items-center gap-2 md:ml-0">
             <span className="grid h-8 w-8 place-items-center rounded-full bg-maroon text-xs font-bold text-white">A</span>
-            <span className="hidden text-sm font-semibold sm:inline">{admin?.role === 'superadmin' ? 'Super admin' : (admin?.name || 'Admin')}</span>
+            <span className="hidden text-sm font-semibold sm:inline">{admin?.role === 'superadmin' ? 'Super admin' : (branchName || admin?.name || 'Admin')}</span>
           </div>
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">{children}</div>

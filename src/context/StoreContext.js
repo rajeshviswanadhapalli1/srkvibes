@@ -28,7 +28,7 @@ async function loadUserData(dispatch) {
 }
 
 async function loadAdminData(dispatch) {
-  const [orders, customers, payments, bills, products, categories, storefront] = await Promise.all([
+  const [orders, customers, payments, bills, products, categories, storefront, branchList] = await Promise.all([
     api('/admin/orders', { role: 'admin' }),
     api('/admin/customers', { role: 'admin' }),
     api('/admin/payments', { role: 'admin' }),
@@ -36,6 +36,7 @@ async function loadAdminData(dispatch) {
     api('/admin/products', { role: 'admin' }),
     api('/categories'),
     api('/store'),
+    api('/admin/branches', { role: 'admin' }),
   ]);
   dispatch(appActions.setAdminData({
     orders: orders.orders,
@@ -45,7 +46,11 @@ async function loadAdminData(dispatch) {
   }));
   dispatch(appActions.setAdminProducts(products.products));
   dispatch(appActions.setCategories(categories.categories));
-  dispatch(appActions.setStorefront(storefront));
+  const paid = new Map((branchList.branches || []).map((branch) => [branch.id, branch]));
+  dispatch(appActions.setStorefront({
+    ...storefront,
+    branches: (storefront.branches || []).map((branch) => ({ ...branch, ...(paid.get(branch.id) || {}) })),
+  }));
 }
 
 function StoreBridge({ children }) {
@@ -92,8 +97,12 @@ function StoreBridge({ children }) {
 
   const value = useMemo(() => {
     const products = state.products;
+    const branchAdmin = state.admin?.role === 'admin' ? state.admin.branch : '';
     return {
       ...state,
+      adminProducts: branchAdmin ? state.adminProducts.filter((product) => product.branch === branchAdmin) : state.adminProducts,
+      orders: branchAdmin ? state.orders.filter((order) => (order.branch || 'srkvibes') === branchAdmin) : state.orders,
+      offlineBills: branchAdmin ? state.offlineBills.filter((bill) => (bill.branch || 'srkvibes') === branchAdmin) : state.offlineBills,
       findProduct: (id) => products.find((product) => product.id === id),
       findByBarcode: (code) => findByBarcode(products, code),
       async addToCart(productId, variantId, qty = 1) {
@@ -154,6 +163,8 @@ function StoreBridge({ children }) {
         try { await api('/auth/logout', { method: 'POST', body: { refreshToken } }); } catch { /* ignore */ }
         clearTokens('admin');
         dispatch(appActions.setAdmin(null));
+        dispatch(appActions.setAdminProducts([]));
+        await loadCatalog(dispatch);
       },
       async placeOnlineOrder(address) {
         try {
@@ -259,8 +270,28 @@ function StoreBridge({ children }) {
         await loadCatalog(dispatch);
         await loadAdminData(dispatch);
       },
-      async createBranchAdmin(payload) {
-        await api('/admin/admins', { method: 'POST', role: 'admin', body: payload });
+      async saveBranchPayment(payload, file) {
+        const data = await api('/admin/branch-payment', { method: 'PUT', role: 'admin', body: payload });
+        if (file) {
+          const form = new FormData();
+          form.append('qr', file);
+          if (payload.branch) form.append('branch', payload.branch);
+          await api('/admin/branch-payment-qr', { method: 'PUT', role: 'admin', form });
+        }
+        await loadAdminData(dispatch);
+        return data.branch;
+      },
+      async createBranchAdmin(payload, file) {
+        const form = new FormData();
+        form.append('name', payload.name || '');
+        form.append('email', payload.email || '');
+        form.append('password', payload.password || '');
+        form.append('branchName', payload.branchName || '');
+        form.append('slug', payload.slug || '');
+        if (file) form.append('logo', file);
+        const data = await api('/admin/admins', { method: 'POST', role: 'admin', form });
+        await loadCatalog(dispatch);
+        return data;
       },
       async listBranchAdmins() {
         const data = await api('/admin/admins', { role: 'admin' });

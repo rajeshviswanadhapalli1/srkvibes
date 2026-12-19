@@ -71,6 +71,7 @@ function AppRoutes() {
       <Route path="/admin/settings" element={<RequireAdmin><SettingsPage /></RequireAdmin>} />
       <Route path="/admin/branches" element={<RequireAdmin><BranchesPage /></RequireAdmin>} />
       <Route path="/admin/admins" element={<RequireAdmin><BranchAdminsPage /></RequireAdmin>} />
+      <Route path="/:branchSlug/products" element={<ProductsPage />} />
       <Route path="/:branchSlug" element={<BranchPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
