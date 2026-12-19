@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { BrowserMultiFormatReader } from '@zxing/browser';
+import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import AdminLayout from '../components/AdminLayout';
 import BarcodeSvg from '../components/BarcodeSvg';
@@ -662,39 +664,70 @@ export function OfflineBillingPage() {
   const [cameraOn, setCameraOn] = useState(false);
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const scannerRef = useRef(null);
   const linesRef = useRef(lines);
   linesRef.current = lines;
   const total = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
 
   function stopCamera() {
+    scannerRef.current?.stop?.();
+    scannerRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
     setCameraOn(false);
   }
 
-  useEffect(() => () => streamRef.current?.getTracks().forEach((track) => track.stop()), []);
+  useEffect(() => () => {
+    scannerRef.current?.stop?.();
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
 
   useEffect(() => {
-    if (!cameraOn || !videoRef.current || !streamRef.current || !('BarcodeDetector' in window)) return undefined;
-    videoRef.current.srcObject = streamRef.current;
+    if (!cameraOn || !videoRef.current || !streamRef.current) return undefined;
+    const video = videoRef.current;
+    video.srcObject = streamRef.current;
     let stop = false;
-    const detector = new window.BarcodeDetector({ formats: ['code_128', 'ean_13', 'qr_code'] });
-    const loop = async () => {
-      if (stop || !videoRef.current) return;
-      try {
-        const codes = await detector.detect(videoRef.current);
-        if (codes[0]?.rawValue) {
-          addCode(codes[0].rawValue);
-          stopCamera();
-          return;
+
+    async function readWithBrowser() {
+      const detector = new window.BarcodeDetector({ formats: ['code_128', 'ean_13', 'qr_code'] });
+      const loop = async () => {
+        if (stop || !videoRef.current) return;
+        try {
+          const codes = await detector.detect(videoRef.current);
+          if (codes[0]?.rawValue) {
+            addCode(codes[0].rawValue);
+            stopCamera();
+            return;
+          }
+        } catch {
+          /* keep looking */
         }
-      } catch {
-        /* keep looking */
-      }
-      if (!stop) requestAnimationFrame(loop);
+        if (!stop) requestAnimationFrame(loop);
+      };
+      requestAnimationFrame(loop);
+    }
+
+    async function readWithFallback() {
+      const hints = new Map();
+      hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128, BarcodeFormat.EAN_13, BarcodeFormat.QR_CODE]);
+      const reader = new BrowserMultiFormatReader(hints);
+      const controls = await reader.decodeFromStream(streamRef.current, video, (result) => {
+        if (stop || !result) return;
+        addCode(result.getText());
+        stopCamera();
+      });
+      scannerRef.current = controls;
+    }
+
+    if ('BarcodeDetector' in window) readWithBrowser();
+    else readWithFallback().catch(() => setMessage('Camera opened, but this browser could not start barcode reading. Type the barcode or use a scanner.'));
+
+    return () => {
+      stop = true;
+      scannerRef.current?.stop?.();
+      scannerRef.current = null;
     };
-    requestAnimationFrame(loop);
-    return () => { stop = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraOn]);
 
@@ -731,16 +764,30 @@ export function OfflineBillingPage() {
   }
 
   async function startCamera() {
-    if (!navigator.mediaDevices?.getUserMedia || !('BarcodeDetector' in window)) {
-      setMessage('This browser cannot use the camera. Type the barcode or use a scanner.');
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setMessage('This browser cannot open the camera. Type the barcode or use a USB scanner.');
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
       streamRef.current = stream;
+      setMessage('Point the camera at the barcode.');
       setCameraOn(true);
-    } catch {
-      setMessage('Camera permission was blocked.');
+    } catch (error) {
+      if (error?.name === 'NotAllowedError' || error?.name === 'PermissionDeniedError') {
+        setMessage('Camera permission was blocked. Allow camera for this site in Chrome, then try again.');
+        return;
+      }
+      if (error?.name === 'NotFoundError' || error?.name === 'OverconstrainedError') {
+        setMessage('No camera was found on this computer. Type the barcode or use a USB scanner.');
+        return;
+      }
+      setMessage('Camera could not start. Type the barcode or use a USB scanner.');
     }
   }
 
@@ -774,7 +821,7 @@ export function OfflineBillingPage() {
           </div>
           {cameraOn && <video className="mt-3 max-h-52 w-full rounded-2xl bg-ink" ref={videoRef} autoPlay muted playsInline />}
           {hint && <p className="mt-2 text-sm text-rose-900/60">Match: {hint.product.name} · {hint.variant.size} · {hint.variant.color} · stock {hint.variant.stock}</p>}
-          {message && <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${/No item|only has|another branch|one branch|Scan or type|Unknown barcode|enough stock/.test(message) ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>{message}</p>}
+          {message && <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${/No item|only has|another branch|one branch|Scan or type|Unknown barcode|enough stock|Camera|browser|Point the camera/.test(message) ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>{message}</p>}
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead className="text-rose-900/50"><tr><th>Item</th><th>Option</th><th>Qty</th><th>Amount</th><th></th></tr></thead>
