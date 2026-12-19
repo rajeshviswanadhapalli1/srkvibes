@@ -26,6 +26,7 @@ const appSlice = createSlice({
     categories: [],
     branches: [],
     collections: [],
+    portfolios: [],
     faqs: [],
     cart: [],
     wishlist: [],
@@ -55,6 +56,7 @@ const appSlice = createSlice({
       state.showPrices = action.payload.showPrices !== false;
       state.faqs = action.payload.faqs || [];
       state.collections = action.payload.collections || [];
+      state.portfolios = action.payload.portfolios || state.portfolios;
       state.branches = action.payload.branches || state.branches;
     },
     setUser(state, action) {

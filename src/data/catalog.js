@@ -40,10 +40,10 @@ export function matchVariant(product, size, color) {
 }
 
 export function findByBarcode(products, code) {
-  const query = String(code || '').trim().toLowerCase();
+  const query = String(code || '').trim().replace(/[\r\n\t]/g, '').toLowerCase();
   if (!query) return null;
   for (const product of products) {
-    const variant = (product.variants || []).find((item) => item.barcode.toLowerCase() === query);
+    const variant = (product.variants || []).find((item) => String(item.barcode || '').toLowerCase() === query);
     if (variant) return { product, variant };
   }
   return null;

@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import StoreLayout from '../components/StoreLayout';
 import ProductCard from '../components/ProductCard';
 import Icon from '../components/Icons';
 import { formatINR } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
+import { rememberedBranch, shopPath, shopProducts } from '../lib/branch';
 
 function LoginArt() {
   const { settings } = useStore();
@@ -15,7 +16,9 @@ function LoginArt() {
 export function LoginPage() {
   const { login, addToCart } = useStore();
   const navigate = useNavigate();
+  const { branchSlug } = useParams();
   const [params] = useSearchParams();
+  const shopBranch = branchSlug || rememberedBranch();
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
@@ -23,10 +26,10 @@ export function LoginPage() {
   async function finish() {
     if (params.get('intent') === 'cart' && params.get('productId') && params.get('variantId')) {
       await addToCart(params.get('productId'), params.get('variantId'), Number(params.get('qty') || 1));
-      navigate('/cart');
+      navigate(shopPath(shopBranch, '/cart'));
       return;
     }
-    navigate(params.get('next') || '/products');
+    navigate(params.get('next') || shopProducts(shopBranch));
   }
 
   async function submit(event) {
@@ -84,7 +87,9 @@ function customerOrderLabel(order) {
 export function AccountPage() {
   const { user, logout, myOrders, reload } = useStore();
   const navigate = useNavigate();
-  const rows = myOrders || [];
+  const { branchSlug } = useParams();
+  const shopBranch = branchSlug || rememberedBranch();
+  const rows = (myOrders || []).filter((order) => !shopBranch || (order.branch || 'srkvibes') === shopBranch);
   const waiting = rows.some((order) => order.paymentStatus === 'pending');
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
@@ -102,9 +107,9 @@ export function AccountPage() {
         <p className="mb-6 text-rose-900/60">Welcome, {user?.name}</p>
         <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
           <aside className="card flex h-fit gap-1 overflow-x-auto p-2 lg:flex-col">
-            <Link className="flex shrink-0 items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-maroon" to="/account"><Icon name="user" /> Dashboard</Link>
-            <Link className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold" to="/wishlist"><Icon name="heart" /> Wishlist</Link>
-            <button className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold" type="button" onClick={() => { logout(); navigate('/'); }}><Icon name="logout" /> Logout</button>
+            <Link className="flex shrink-0 items-center gap-2 rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-maroon" to={shopPath(shopBranch, '/account')}><Icon name="user" /> Dashboard</Link>
+            <Link className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold" to={shopPath(shopBranch, '/wishlist')}><Icon name="heart" /> Wishlist</Link>
+            <button className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold" type="button" onClick={() => { logout(); navigate(shopPath(shopBranch, '/')); }}><Icon name="logout" /> Logout</button>
           </aside>
           <div className="card overflow-hidden p-4 sm:p-6">
             <h2 className="mb-3 text-lg font-semibold">Your orders</h2>
@@ -134,7 +139,9 @@ export function AccountPage() {
 
 export function WishlistPage() {
   const { wishlist, products } = useStore();
-  const items = products.filter((product) => wishlist.includes(product.id));
+  const { branchSlug } = useParams();
+  const shopBranch = branchSlug || rememberedBranch();
+  const items = products.filter((product) => wishlist.includes(product.id) && (!shopBranch || product.branch === shopBranch));
   return (
     <StoreLayout>
       <div className="page-wrap">

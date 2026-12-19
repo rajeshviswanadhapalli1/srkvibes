@@ -4,15 +4,24 @@ import Logo from './Logo';
 import Icon from './Icons';
 import { useStore } from '../context/StoreContext';
 import { loginPath } from '../lib/paths';
-import { findBranch, rememberBranch, rememberedBranch, shopHome, shopProducts, slugFromPath } from '../lib/branch';
+import {
+  branchScopedPath,
+  findBranch,
+  rememberBranch,
+  rememberedBranch,
+  shopHome,
+  shopPath,
+  shopPortfolio,
+  shopProducts,
+  slugFromPath,
+} from '../lib/branch';
 
 export default function StoreLayout({ children }) {
   const { cart, user, settings, branches, products } = useStore();
   const location = useLocation();
   const pathSlug = slugFromPath(location.pathname);
-  const productId = location.pathname.startsWith('/products/') ? location.pathname.split('/')[2] : '';
-  const productBranch = products.find((item) => item.id === productId)?.branch || '';
-  const activeSlug = pathSlug || productBranch || (location.pathname === '/' ? '' : rememberedBranch());
+  const remembered = rememberedBranch();
+  const activeSlug = pathSlug || (location.pathname === '/' ? '' : remembered);
   const branch = findBranch(branches, activeSlug);
   const [open, setOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -23,29 +32,38 @@ export default function StoreLayout({ children }) {
   const links = [
     [shopHome(branch), 'Home'],
     [shopProducts(branch), 'Products'],
-    ['/about', 'About'],
-    ['/contact', 'Contact'],
-    ['/faq', 'FAQ'],
+    [shopPortfolio(branch), 'Portfolio'],
+    [shopPath(branch, '/about'), 'About'],
+    [shopPath(branch, '/contact'), 'Contact'],
+    [shopPath(branch, '/faq'), 'FAQ'],
   ];
 
   useEffect(() => {
-    if (location.pathname === '/') rememberBranch('');
-    else if (branch) rememberBranch(branch.id);
-  }, [location.pathname, branch]);
+    if (location.pathname === '/') {
+      rememberBranch('');
+      return;
+    }
+    if (pathSlug && findBranch(branches, pathSlug)) {
+      rememberBranch(pathSlug);
+      return;
+    }
+    const next = branchScopedPath(rememberedBranch(), location.pathname, location.search);
+    if (next) navigate(next, { replace: true });
+  }, [location.pathname, location.search, pathSlug, branches, navigate]);
 
   function submitSearch(event) {
     event.preventDefault();
     setSearchOpen(false);
     setOpen(false);
-    navigate(`/products?q=${encodeURIComponent(query.trim())}`);
+    navigate(`${shopProducts(branch)}?q=${encodeURIComponent(query.trim())}`);
   }
 
   function openCart() {
     if (!user) {
-      navigate(loginPath({ next: '/cart' }));
+      navigate(loginPath({ next: shopPath(branch, '/cart') }));
       return;
     }
-    navigate('/cart');
+    navigate(shopPath(branch, '/cart'));
   }
 
   return (
@@ -73,17 +91,17 @@ export default function StoreLayout({ children }) {
             <button className="icon-btn !h-9 !w-9 sm:!h-10 sm:!w-10" type="button" aria-label="Search" onClick={() => setSearchOpen((value) => !value)}>
               <Icon name="search" />
             </button>
-            <Link className="icon-btn !h-9 !w-9 sm:!h-10 sm:!w-10" to={user ? '/wishlist' : loginPath({ next: '/wishlist' })} aria-label="Wishlist">
+            <Link className="icon-btn !h-9 !w-9 sm:!h-10 sm:!w-10" to={user ? shopPath(branch, '/wishlist') : loginPath({ next: shopPath(branch, '/wishlist') })} aria-label="Wishlist">
               <Icon name="heart" />
             </Link>
             <button className="icon-btn !h-9 !w-9 sm:!h-10 sm:!w-10" type="button" aria-label="Cart" onClick={openCart}>
               <Icon name="cart" />
               {user && count > 0 && <span className="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-maroon px-1 text-[10px] font-bold text-white">{count}</span>}
             </button>
-            <Link className="icon-btn !h-9 !w-9 sm:hidden" to={user ? '/account' : '/login'} aria-label={user ? 'Account' : 'Login'}>
+            <Link className="icon-btn !h-9 !w-9 sm:hidden" to={user ? shopPath(branch, '/account') : shopPath(branch, '/login')} aria-label={user ? 'Account' : 'Login'}>
               <Icon name="user" />
             </Link>
-            <Link className="btn btn-sm hidden sm:inline-flex" to={user ? '/account' : '/login'}>
+            <Link className="btn btn-sm hidden sm:inline-flex" to={user ? shopPath(branch, '/account') : shopPath(branch, '/login')}>
               {user ? user.name.split(' ')[0] : 'Login'}
             </Link>
           </div>
@@ -101,9 +119,9 @@ export default function StoreLayout({ children }) {
           <Logo to={shopHome(branch)} name={branch?.name || 'SRK Vibes'} image={branch?.logo || ''} light />
           <p className="font-script text-3xl sm:text-4xl">Elegant Gifting... Enriching Moments...</p>
           <div className="flex flex-wrap justify-center gap-4 text-sm font-semibold">
-            <Link to="/faq">FAQ</Link>
-            <Link to="/privacy">Privacy</Link>
-            <Link to="/terms">Terms</Link>
+            <Link to={shopPath(branch, '/faq')}>FAQ</Link>
+            <Link to={shopPath(branch, '/privacy')}>Privacy</Link>
+            <Link to={shopPath(branch, '/terms')}>Terms</Link>
           </div>
         </div>
       </footer>

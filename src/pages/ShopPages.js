@@ -7,7 +7,7 @@ import Icon from '../components/Icons';
 import { categoryName, colorsFor, formatINR, matchVariant, productStock, sizesOf } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { loginPath } from '../lib/paths';
-import { rememberedBranch } from '../lib/branch';
+import { rememberedBranch, shopPath, shopProduct, shopProducts } from '../lib/branch';
 
 const PRICE_BANDS = [
   { id: '0-500', label: '₹0 – ₹500', min: 0, max: 500 },
@@ -30,8 +30,14 @@ export function ProductsPage() {
   const sort = params.get('sort') || 'popular';
   const branch = (branches || []).find((item) => item.id === branchSlug);
   const searching = Boolean(q.trim());
-  const scoped = searching ? products : products.filter((product) => !branchSlug || product.branch === branchSlug);
-  const visibleCategories = categories.filter((category) => scoped.some((product) => product.category === category.id) || searching);
+  const branchFilter = params.get('branch') || '';
+  const filteredBranch = (branches || []).find((item) => item.id === branchFilter);
+  const scoped = products.filter((product) => {
+    if (branchSlug) return product.branch === branchSlug;
+    if (!searching && branchFilter) return product.branch === branchFilter;
+    return true;
+  });
+  const visibleCategories = categories.filter((category) => scoped.some((product) => product.category === category.id));
 
   const filtered = useMemo(() => {
     let list = scoped.filter((product) => {
@@ -58,7 +64,7 @@ export function ProductsPage() {
   const pageSize = 8;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const filterCount = (activeCategory ? 1 : 0) + bands.length + (stockOn ? 0 : 1) + (stockOff ? 0 : 1) + (sort !== 'popular' ? 1 : 0);
+  const filterCount = (activeCategory ? 1 : 0) + (branchFilter ? 1 : 0) + bands.length + (stockOn ? 0 : 1) + (stockOff ? 0 : 1) + (sort !== 'popular' ? 1 : 0);
 
   function setQuery(key, value) {
     const next = new URLSearchParams(params);
@@ -72,9 +78,20 @@ export function ProductsPage() {
     <StoreLayout>
       <div className="page-wrap">
         <div className="mb-4">
-          <h1 className="font-display text-3xl sm:text-4xl">{searching ? 'Search results' : (branch ? branch.name : 'All Products')}</h1>
-          <p className="text-rose-900/60">{searching ? 'Gifts from every branch. Open the branch link on a gift to shop that branch.' : (branch ? 'Gifts from this branch' : 'Frames, toys, hampers and festive gifts')}</p>
+          <h1 className="font-display text-3xl sm:text-4xl">{searching ? 'Search results' : (branch ? branch.name : (filteredBranch ? filteredBranch.name : 'All Products'))}</h1>
+          <p className="text-rose-900/60">{searching ? (branch ? `Gifts from ${branch.name}` : 'Gifts from every branch. Open the branch link on a gift to shop that branch.') : (branch || filteredBranch ? 'Gifts from this branch' : 'Frames, toys, hampers and festive gifts from every branch')}</p>
         </div>
+        {!branchSlug && !searching && (
+          <div className="mb-5 flex flex-wrap gap-2">
+            <button className={`rounded-full px-4 py-2 text-sm font-semibold ${!branchFilter ? 'bg-maroon text-white' : 'bg-white text-maroon shadow-card'}`} type="button" onClick={() => setQuery('branch', '')}>All branches</button>
+            {(branches || []).map((item) => (
+              <button className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${branchFilter === item.id ? 'bg-maroon text-white' : 'bg-white text-maroon shadow-card'}`} type="button" key={item.id} onClick={() => setQuery('branch', branchFilter === item.id ? '' : item.id)}>
+                {item.logo ? <img className="h-5 w-5 rounded-full object-cover" src={item.logo} alt="" /> : null}
+                {item.name}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="grid gap-4 lg:grid-cols-[260px_1fr] lg:gap-6">
           <aside>
             <button className="btn-ghost mb-3 w-full !justify-between lg:hidden" type="button" aria-expanded={filtersOpen} onClick={() => setFiltersOpen((open) => !open)}>
@@ -91,6 +108,21 @@ export function ProductsPage() {
                   <option value="name">Name</option>
                 </select>
               </div>
+              {!branchSlug && !searching && (
+                <div className="card p-4">
+                  <h2 className="mb-2 text-sm font-semibold">Branches</h2>
+                  <label className="flex items-center gap-2 py-1.5 text-sm">
+                    <input type="checkbox" checked={!branchFilter} onChange={() => setQuery('branch', '')} />
+                    All branches
+                  </label>
+                  {(branches || []).map((item) => (
+                    <label className="flex items-center gap-2 py-1.5 text-sm" key={item.id}>
+                      <input type="checkbox" checked={branchFilter === item.id} onChange={() => setQuery('branch', branchFilter === item.id ? '' : item.id)} />
+                      {item.name}
+                    </label>
+                  ))}
+                </div>
+              )}
               <div className="card p-4">
                 <h2 className="mb-2 text-sm font-semibold">Categories</h2>
                 {visibleCategories.map((category) => (
@@ -146,10 +178,11 @@ export function ProductsPage() {
 }
 
 export function ProductPage() {
-  const { id } = useParams();
+  const { id, branchSlug } = useParams();
   const navigate = useNavigate();
   const { products, categories, branches, user, addToCart, toggleWishlist, wishlist, showPrices } = useStore();
-  const product = products.find((item) => item.id === id);
+  const product = products.find((item) => item.id === id && (!branchSlug || item.branch === branchSlug));
+  const shopBranch = branchSlug || '';
   const [photo, setPhoto] = useState(0);
   const [size, setSize] = useState('');
   const [color, setColor] = useState('');
@@ -172,7 +205,7 @@ export function ProductPage() {
   }, [id]);
 
   if (!product) {
-    return <StoreLayout><div className="page-wrap card p-10 text-center">This gift is no longer listed. <Link className="text-maroon" to="/products">Back to products</Link></div></StoreLayout>;
+    return <StoreLayout><div className="page-wrap card p-10 text-center">This gift is no longer listed. <Link className="text-maroon" to={shopProducts(branchSlug)}>Back to products</Link></div></StoreLayout>;
   }
 
   const sizes = sizesOf(product);
@@ -193,7 +226,7 @@ export function ProductPage() {
   function add() {
     if (!variant) return;
     if (!user) {
-      navigate(loginPath({ next: `/products/${product.id}`, intent: 'cart', productId: product.id, variantId: variant.id, qty }));
+      navigate(loginPath({ next: shopProduct(shopBranch, product.id), intent: 'cart', productId: product.id, variantId: variant.id, qty }));
       return;
     }
     addToCart(product.id, variant.id, qty).then((result) => {
@@ -262,7 +295,7 @@ export function ProductPage() {
                 <button className="h-11 w-11" type="button" onClick={() => setQty((value) => Math.min(variant?.stock || 1, value + 1))}>+</button>
               </div>
               <button className="btn" type="button" disabled={!variant || variant.stock < 1} onClick={add}>{user ? 'Add to Cart' : 'Login to add to cart'}</button>
-              <button className="btn-ghost" type="button" onClick={() => (user ? toggleWishlist(product.id) : navigate(loginPath({ next: `/products/${product.id}` })))}>
+              <button className="btn-ghost" type="button" onClick={() => (user ? toggleWishlist(product.id) : navigate(loginPath({ next: shopProduct(shopBranch, product.id) })))}>
                 <Icon name="heart" /> {saved ? 'Saved' : 'Wishlist'}
               </button>
             </div>
@@ -294,7 +327,8 @@ export function ProductPage() {
 
 function useLines() {
   const { cart, products } = useStore();
-  const branchSlug = rememberedBranch();
+  const { branchSlug: pathBranch } = useParams();
+  const branchSlug = pathBranch || rememberedBranch();
   return cart.map((line) => {
     const product = products.find((item) => item.id === line.productId);
     const variant = product?.variants?.find((item) => item.id === line.variantId);
@@ -304,6 +338,7 @@ function useLines() {
 
 export function CartPage() {
   const { setCartQty, clearCart, showPrices } = useStore();
+  const { branchSlug: pathBranch } = useParams();
   const lines = useLines();
   const subtotal = lines.reduce((sum, line) => sum + line.variant.price * line.qty, 0);
   const branchTotals = lines.reduce((groups, line) => {
@@ -324,7 +359,7 @@ export function CartPage() {
               <h2 className="text-lg font-semibold">Items</h2>
               {lines.length > 0 && <button className="btn-ghost btn-sm" type="button" onClick={clearCart}>Clear cart</button>}
             </div>
-            {lines.length === 0 && <p className="py-8 text-center text-rose-900/60">Your cart is waiting for a gift. <Link className="text-maroon" to={rememberedBranch() ? `/${rememberedBranch()}/products` : '/products'}>Browse products</Link></p>}
+            {lines.length === 0 && <p className="py-8 text-center text-rose-900/60">Your cart is waiting for a gift. <Link className="text-maroon" to={shopProducts(pathBranch || rememberedBranch())}>Browse products</Link></p>}
             {lines.map((line) => (
               <div className="grid grid-cols-[84px_1fr] gap-3 border-b border-rose-50 py-4 sm:grid-cols-[84px_1fr_auto]" key={line.variantId}>
                 <ZoomImage src={line.product.image} alt="" className="h-20 w-20 rounded-2xl" />
@@ -347,7 +382,7 @@ export function CartPage() {
             <div className="mt-4 flex justify-between text-sm"><span>Subtotal</span><span>{formatINR(subtotal)}</span></div>
             <div className="mt-2 flex justify-between text-sm"><span>Shipping</span><span>{shipping ? formatINR(shipping) : 'Free'}</span></div>
             <div className="mt-3 flex justify-between text-lg font-bold"><span>Total</span><span>{formatINR(subtotal + shipping)}</span></div>
-            <Link className={`btn mt-4 w-full ${lines.length ? '' : 'pointer-events-none opacity-50'}`} to="/checkout">Proceed to Checkout</Link>
+            <Link className={`btn mt-4 w-full ${lines.length ? '' : 'pointer-events-none opacity-50'}`} to={shopPath(pathBranch || rememberedBranch(), '/checkout')}>Proceed to Checkout</Link>
           </aside>
         </div>
       </div>
@@ -358,6 +393,8 @@ export function CartPage() {
 export function CheckoutPage() {
   const { user, placeOnlineOrder, paymentStatus, submitUtr } = useStore();
   const navigate = useNavigate();
+  const { branchSlug } = useParams();
+  const shopBranch = branchSlug || rememberedBranch();
   const lines = useLines();
   const [form, setForm] = useState({ fullName: user?.name || '', phone: '', email: user?.email || '', address: '', city: '', state: '', pincode: '' });
   const [order, setOrder] = useState(null);
@@ -390,7 +427,7 @@ export function CheckoutPage() {
       return;
     }
     setError('');
-    const result = await placeOnlineOrder({ ...form, branch: rememberedBranch() });
+    const result = await placeOnlineOrder({ ...form, branch: shopBranch });
     if (!result.ok) {
       setError(result.message);
       return;
@@ -445,7 +482,7 @@ export function CheckoutPage() {
   }
 
   if (!lines.length && !order) {
-    return <StoreLayout><div className="page-wrap card p-10 text-center">Add a gift before checkout. <Link className="text-maroon" to="/products">Continue shopping</Link></div></StoreLayout>;
+    return <StoreLayout><div className="page-wrap card p-10 text-center">Add a gift before checkout. <Link className="text-maroon" to={shopProducts(shopBranch)}>Continue shopping</Link></div></StoreLayout>;
   }
 
   return (
@@ -460,14 +497,14 @@ export function CheckoutPage() {
             <ul className="mx-auto mt-4 max-w-md text-left text-sm text-rose-900/70">
               {order.items.map((item) => <li key={item.variantId}>{item.name} — {item.size}, {item.color} × {item.qty}</li>)}
             </ul>
-            <button className="btn mt-6" type="button" onClick={() => navigate('/account')}>View my orders</button>
+            <button className="btn mt-6" type="button" onClick={() => navigate(shopPath(shopBranch, '/account'))}>View my orders</button>
           </div>
         ) : outcome === 'failure' ? (
           <div className="card p-8 text-center">
             <h2 className="font-display text-3xl">Payment failed</h2>
             <p className="mt-2">Order <strong>{order.id}</strong> was not paid. Stock was not reduced.</p>
             {error && <p className="mt-3 text-sm text-amber-800">{error}</p>}
-            <button className="btn mt-6" type="button" onClick={() => navigate('/cart')}>Back to cart</button>
+            <button className="btn mt-6" type="button" onClick={() => navigate(shopPath(shopBranch, '/cart'))}>Back to cart</button>
           </div>
         ) : outcome === 'waiting' ? (
           <div className="card mx-auto max-w-lg p-8 text-center">

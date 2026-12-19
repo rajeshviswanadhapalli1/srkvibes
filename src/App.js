@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { StoreProvider, useStore } from './context/StoreContext';
 import HomePage from './pages/HomePage';
 import BranchPage from './pages/BranchPage';
+import PortfolioPage from './pages/PortfolioPage';
 import { CartPage, CheckoutPage, ProductPage, ProductsPage } from './pages/ShopPages';
 import { AccountPage, LoginPage, WishlistPage } from './pages/AccountPages';
 import { AboutPage, ContactPage, FaqPage, PrivacyPage, TermsPage } from './pages/InfoPages';
@@ -23,6 +24,7 @@ import {
   SoldOutPage,
   BranchesPage,
   BranchAdminsPage,
+  PortfolioAdminPage,
 } from './pages/AdminPages';
 import { loginPath } from './lib/paths';
 
@@ -44,6 +46,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/products" element={<ProductsPage />} />
+      <Route path="/portfolio" element={<PortfolioPage />} />
       <Route path="/products/:id" element={<ProductPage />} />
       <Route path="/cart" element={<RequireUser><CartPage /></RequireUser>} />
       <Route path="/checkout" element={<RequireUser><CheckoutPage /></RequireUser>} />
@@ -71,7 +74,20 @@ function AppRoutes() {
       <Route path="/admin/settings" element={<RequireAdmin><SettingsPage /></RequireAdmin>} />
       <Route path="/admin/branches" element={<RequireAdmin><BranchesPage /></RequireAdmin>} />
       <Route path="/admin/admins" element={<RequireAdmin><BranchAdminsPage /></RequireAdmin>} />
+      <Route path="/admin/portfolio" element={<RequireAdmin><PortfolioAdminPage /></RequireAdmin>} />
       <Route path="/:branchSlug/products" element={<ProductsPage />} />
+      <Route path="/:branchSlug/products/:id" element={<ProductPage />} />
+      <Route path="/:branchSlug/portfolio" element={<PortfolioPage />} />
+      <Route path="/:branchSlug/cart" element={<RequireUser><CartPage /></RequireUser>} />
+      <Route path="/:branchSlug/checkout" element={<RequireUser><CheckoutPage /></RequireUser>} />
+      <Route path="/:branchSlug/login" element={<LoginPage />} />
+      <Route path="/:branchSlug/account" element={<RequireUser><AccountPage /></RequireUser>} />
+      <Route path="/:branchSlug/wishlist" element={<RequireUser><WishlistPage /></RequireUser>} />
+      <Route path="/:branchSlug/about" element={<AboutPage />} />
+      <Route path="/:branchSlug/contact" element={<ContactPage />} />
+      <Route path="/:branchSlug/faq" element={<FaqPage />} />
+      <Route path="/:branchSlug/privacy" element={<PrivacyPage />} />
+      <Route path="/:branchSlug/terms" element={<TermsPage />} />
       <Route path="/:branchSlug" element={<BranchPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

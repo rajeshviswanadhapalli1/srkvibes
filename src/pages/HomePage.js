@@ -7,7 +7,7 @@ import ProductCard from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 
 export default function HomePage() {
-  const { categories, products, collections, settings, branches } = useStore();
+  const { categories, products, collections, settings, branches, portfolios } = useStore();
 
   return (
     <StoreLayout>
@@ -34,18 +34,38 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section className="mt-8">
-          <div className="mb-4">
-            <h2 className="font-display text-2xl sm:text-3xl">Our Branches</h2>
-            <p className="text-sm text-rose-900/60">Open a branch to see its gifts, or browse every branch below</p>
+        <section className="mt-10">
+          <div className="mb-5 flex items-end justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-maroon-soft">Visit a shop</p>
+              <h2 className="mt-1 font-display text-2xl sm:text-3xl">Our Branches</h2>
+              <p className="text-sm text-rose-900/60">Open a branch to see only its gifts and portfolio</p>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {(branches || []).map((branch) => (
-              <Link className="card flex items-center gap-3 p-3 transition hover:-translate-y-1" key={branch.id} to={`/${branch.id}`}>
-                {branch.logo ? <img className="h-12 w-12 rounded-2xl object-cover" src={branch.logo} alt="" /> : <span className="grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-maroon"><Icon name="box" size={18} /></span>}
-                <strong className="text-sm leading-tight">{branch.name}</strong>
-              </Link>
-            ))}
+          <div className="grid gap-5 sm:grid-cols-2">
+            {(branches || []).map((branch) => {
+              const count = products.filter((product) => product.branch === branch.id).length;
+              const photos = (portfolios || []).filter((item) => item.branch === branch.id).length;
+              return (
+                <article className="group overflow-hidden rounded-[1.8rem] border border-rose-100 bg-white shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-[0_22px_50px_rgba(123,24,72,0.14)]" key={branch.id}>
+                  <div className="relative h-24 bg-gradient-to-r from-maroon-deep via-maroon to-maroon-soft">
+                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.22),transparent_46%)]" />
+                    <p className="absolute right-5 top-4 text-[11px] font-semibold uppercase tracking-[0.22em] text-rose-100">Branch shop</p>
+                  </div>
+                  <div className="px-5 pb-5">
+                    <span className="-mt-10 grid h-20 w-20 place-items-center overflow-hidden rounded-[1.3rem] border-4 border-white bg-rose-50 shadow-card">
+                      {branch.logo ? <img className="h-full w-full object-cover" src={branch.logo} alt="" /> : <Icon name="box" size={26} />}
+                    </span>
+                    <strong className="mt-3 block truncate font-display text-2xl text-maroon-deep">{branch.name}</strong>
+                    <span className="mt-1 block text-sm text-rose-900/55">{count} gift{count === 1 ? '' : 's'} · {photos} portfolio photo{photos === 1 ? '' : 's'}</span>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Link className="btn btn-sm" to={`/${branch.id}`}>View branch products</Link>
+                      <Link className="btn-ghost btn-sm" to={`/${branch.id}/portfolio`}>Portfolio</Link>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 

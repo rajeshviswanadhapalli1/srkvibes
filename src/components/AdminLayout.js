@@ -7,6 +7,7 @@ import { useStore } from '../context/StoreContext';
 const links = [
   ['/admin', 'Dashboard', 'home'],
   ['/admin/products', 'Products', 'box'],
+  ['/admin/portfolio', 'Portfolio', 'image'],
   ['/admin/categories', 'Categories', 'grid'],
   ['/admin/orders', 'Orders', 'bag'],
   ['/admin/customers', 'Customers', 'users'],
@@ -37,7 +38,7 @@ export default function AdminLayout({ title, children }) {
       {open && <button className="fixed inset-0 z-30 bg-ink/40 lg:hidden" type="button" aria-label="Close menu" onClick={() => setOpen(false)} />}
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-56 flex-col bg-gradient-to-b from-maroon to-maroon-deep p-3 text-white transition lg:static lg:w-auto ${open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}>
         <Logo to="/" light compact />
-        <nav className="mt-4 flex flex-1 flex-col gap-0.5">
+        <nav className="mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto">
           {[...links, ...(admin?.role === 'superadmin' ? superLinks : [])].map(([to, label, icon]) => (
             <NavLink key={to} to={to} end={to === '/admin'} onClick={() => setOpen(false)} className={({ isActive }) => `flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] ${isActive ? 'bg-white/15 text-white' : 'text-rose-100 hover:bg-white/10'}`}>
               <Icon name={icon} size={15} /> {label}

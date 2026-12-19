@@ -650,13 +650,14 @@ export function BarcodesPage() {
 }
 
 export function OfflineBillingPage() {
-  const { adminProducts: products, findByBarcode, createOfflineBill } = useStore();
+  const { adminProducts: products, findByBarcode, lookupBarcode, createOfflineBill } = useStore();
   const [code, setCode] = useState('');
   const [lines, setLines] = useState([]);
   const [customer, setCustomer] = useState('');
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
   const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
   const [bill, setBill] = useState(null);
   const [cameraOn, setCameraOn] = useState(false);
   const videoRef = useRef(null);
@@ -697,24 +698,36 @@ export function OfflineBillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraOn]);
 
-  function addCode(raw) {
-    const match = findByBarcode(raw);
-    if (!match) {
-      setMessage(`No item found for ${raw}.`);
+  async function addCode(raw) {
+    const codeValue = String(raw || '').trim().replace(/[\r\n\t]/g, '');
+    if (!codeValue) {
+      setMessage('Scan or type a barcode.');
       return;
     }
-    const { product, variant } = match;
-    const current = linesRef.current;
-    const existing = current.find((line) => line.variantId === variant.id);
-    const qty = (existing?.qty || 0) + 1;
-    if (qty > variant.stock) {
-      setMessage(`${product.name} ${variant.size} only has ${variant.stock} left.`);
-      return;
+    setBusy(true);
+    try {
+      const match = findByBarcode(codeValue) || await lookupBarcode(codeValue);
+      if (!match?.product || !match?.variant) {
+        setMessage(`No item found for ${codeValue}.`);
+        return;
+      }
+      const { product, variant } = match;
+      const current = linesRef.current;
+      const existing = current.find((line) => line.variantId === variant.id);
+      const qty = (existing?.qty || 0) + 1;
+      if (qty > variant.stock) {
+        setMessage(`${product.name} ${variant.size} only has ${variant.stock} left.`);
+        return;
+      }
+      const line = { productId: product.id, variantId: variant.id, name: product.name, barcode: variant.barcode, size: variant.size, color: variant.color, qty, price: variant.price };
+      setLines(existing ? current.map((item) => (item.variantId === variant.id ? line : item)) : [...current, { ...line, qty: 1 }]);
+      setCode('');
+      setMessage(`${product.name} (${variant.size}, ${variant.color}) added.`);
+    } catch (error) {
+      setMessage(error.message || `No item found for ${codeValue}.`);
+    } finally {
+      setBusy(false);
     }
-    const line = { productId: product.id, variantId: variant.id, name: product.name, barcode: variant.barcode, size: variant.size, color: variant.color, qty, price: variant.price };
-    setLines(existing ? current.map((item) => (item.variantId === variant.id ? line : item)) : [...current, { ...line, qty: 1 }]);
-    setCode('');
-    setMessage(`${product.name} (${variant.size}, ${variant.color}) added.`);
   }
 
   async function startCamera() {
@@ -733,7 +746,9 @@ export function OfflineBillingPage() {
 
   async function saveBill(event) {
     event.preventDefault();
-    const result = await createOfflineBill({ customer, phone, items: lines, note });
+    setBusy(true);
+    const result = await createOfflineBill({ customer, phone, items: lines.map((line) => ({ barcode: line.barcode, qty: line.qty })), note });
+    setBusy(false);
     if (!result.ok) {
       setMessage(result.message);
       return;
@@ -745,7 +760,7 @@ export function OfflineBillingPage() {
     setMessage(`Offline bill ${result.bill.id} saved. Stock updated.`);
   }
 
-  const hint = code ? products.flatMap((product) => product.variants.map((variant) => ({ product, variant }))).find((row) => row.variant.barcode.toLowerCase().includes(code.toLowerCase())) : null;
+  const hint = code ? products.flatMap((product) => (product.variants || []).map((variant) => ({ product, variant }))).find((row) => String(row.variant.barcode || '').toLowerCase().includes(code.toLowerCase())) : null;
 
   return (
     <AdminLayout title="Offline billing">
@@ -754,12 +769,12 @@ export function OfflineBillingPage() {
           <h2 className="font-semibold">Scan or enter barcode</h2>
           <input className="input mt-3 text-lg tracking-wider" autoFocus placeholder="Scan barcode and press Enter" value={code} onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addCode(code); } }} />
           <div className="mt-3 flex flex-wrap gap-2">
-            <button className="btn btn-sm" type="button" onClick={() => addCode(code)}>Add item</button>
+            <button className="btn btn-sm" type="button" disabled={busy} onClick={() => addCode(code)}>{busy ? 'Adding...' : 'Add item'}</button>
             <button className="btn-ghost btn-sm" type="button" onClick={cameraOn ? stopCamera : startCamera}>{cameraOn ? 'Stop camera' : 'Scan with camera'}</button>
           </div>
           {cameraOn && <video className="mt-3 max-h-52 w-full rounded-2xl bg-ink" ref={videoRef} autoPlay muted playsInline />}
           {hint && <p className="mt-2 text-sm text-rose-900/60">Match: {hint.product.name} · {hint.variant.size} · {hint.variant.color} · stock {hint.variant.stock}</p>}
-          {message && <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${message.includes('No item') || message.includes('only has') ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>{message}</p>}
+          {message && <p className={`mt-3 rounded-xl px-3 py-2 text-sm ${/No item|only has|another branch|one branch|Scan or type|Unknown barcode|enough stock/.test(message) ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>{message}</p>}
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead className="text-rose-900/50"><tr><th>Item</th><th>Option</th><th>Qty</th><th>Amount</th><th></th></tr></thead>
@@ -784,7 +799,7 @@ export function OfflineBillingPage() {
           <label className="field mt-3">Phone<input className="input" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
           <label className="field mt-3">Note<textarea className="input" rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>
           <div className="mt-4 flex justify-between text-lg font-bold"><span>Total</span><span>{formatINR(total)}</span></div>
-          <button className="btn mt-4 w-full" type="submit" disabled={!lines.length}>Save offline bill</button>
+          <button className="btn mt-4 w-full" type="submit" disabled={!lines.length || busy}>{busy ? 'Saving...' : 'Save offline bill'}</button>
           {bill && <p className="mt-3 text-sm text-emerald-700">{bill.id} · {bill.customer} · {formatINR(bill.total)}</p>}
         </form>
       </div>
@@ -1035,6 +1050,65 @@ export function BranchAdminsPage() {
             ))}
           </tbody>
         </table>
+      </div>
+    </AdminLayout>
+  );
+}
+
+export function PortfolioAdminPage() {
+  const { admin, branches, portfolios, savePortfolio, deletePortfolio } = useStore();
+  const superAdmin = admin?.role === 'superadmin';
+  const [title, setTitle] = useState('');
+  const [caption, setCaption] = useState('');
+  const [branch, setBranch] = useState(superAdmin ? (branches[0]?.id || 'srkvibes') : (admin?.branch || ''));
+  const [file, setFile] = useState(null);
+  const [message, setMessage] = useState('');
+  const visible = (portfolios || []).filter((item) => superAdmin || item.branch === admin?.branch);
+
+  return (
+    <AdminLayout title="Portfolio">
+      <form className="card grid gap-3 p-4 md:grid-cols-2" onSubmit={async (event) => {
+        event.preventDefault();
+        try {
+          if (!file) {
+            setMessage('Upload a portfolio photo.');
+            return;
+          }
+          await savePortfolio({ title, caption, branch: superAdmin ? branch : admin.branch }, file);
+          setTitle('');
+          setCaption('');
+          setFile(null);
+          setMessage('Portfolio photo saved.');
+        } catch (error) {
+          setMessage(error.message);
+        }
+      }}>
+        <h2 className="font-semibold md:col-span-2">Add a portfolio photo</h2>
+        <label className="field">Title<input className="input" required value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+        {superAdmin ? (
+          <label className="field">Branch
+            <select className="input" value={branch} onChange={(event) => setBranch(event.target.value)}>
+              {(branches || []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+        ) : <p className="self-end text-sm text-rose-900/60">This photo is saved for your branch.</p>}
+        <label className="field md:col-span-2">Caption<input className="input" value={caption} onChange={(event) => setCaption(event.target.value)} /></label>
+        <label className="field md:col-span-2">Photo<input className="input" type="file" accept="image/*" required onChange={(event) => setFile(event.target.files?.[0] || null)} /></label>
+        <button className="btn" type="submit">Save portfolio</button>
+        {message && <p className={`text-sm md:col-span-2 ${/saved/i.test(message) ? 'text-emerald-700' : 'text-amber-800'}`}>{message}</p>}
+      </form>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {visible.map((item) => (
+          <article className="card overflow-hidden" key={item.id}>
+            <img className="h-40 w-full object-cover" src={item.image} alt={item.title} />
+            <div className="p-3">
+              <strong>{item.title}</strong>
+              <p className="text-sm text-rose-900/60">{item.caption}</p>
+              <p className="text-xs text-maroon">{(branches || []).find((entry) => entry.id === item.branch)?.name || item.branch}</p>
+              <button className="btn-ghost btn-sm mt-2" type="button" onClick={() => deletePortfolio(item.id)}>Delete</button>
+            </div>
+          </article>
+        ))}
       </div>
     </AdminLayout>
   );

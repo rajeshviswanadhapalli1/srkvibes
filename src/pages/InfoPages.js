@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
+import { useParams } from 'react-router-dom';
 import StoreLayout from '../components/StoreLayout';
 import Icon from '../components/Icons';
 import { useStore } from '../context/StoreContext';
 
 export function AboutPage() {
-  const { settings } = useStore();
+  const { settings, branches } = useStore();
+  const { branchSlug } = useParams();
+  const branch = (branches || []).find((item) => item.id === branchSlug);
   return (
     <StoreLayout>
       <div className="page-wrap">
         <section className="card grid overflow-hidden lg:grid-cols-2">
           <div className="p-6 sm:p-10">
-            <h1 className="font-display text-4xl">About SRK Vibes</h1>
+            <h1 className="font-display text-4xl">About {branch?.name || 'SRK Vibes'}</h1>
             <p className="mt-4 leading-7 text-rose-900/70">We design photo frames, soft toys, hampers and festive collections. Every order keeps the size and colour you choose, whether it is packed for a doorstep or a counter sale.</p>
           </div>
           {settings.aboutImage ? <img className="h-64 w-full object-cover lg:h-full" alt="Gift hamper" src={settings.aboutImage} /> : <div className="h-64 bg-rose-50 lg:h-full" />}

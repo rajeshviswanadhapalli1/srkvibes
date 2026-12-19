@@ -104,7 +104,18 @@ function StoreBridge({ children }) {
       orders: branchAdmin ? state.orders.filter((order) => (order.branch || 'srkvibes') === branchAdmin) : state.orders,
       offlineBills: branchAdmin ? state.offlineBills.filter((bill) => (bill.branch || 'srkvibes') === branchAdmin) : state.offlineBills,
       findProduct: (id) => products.find((product) => product.id === id),
-      findByBarcode: (code) => findByBarcode(products, code),
+      findByBarcode: (code) => {
+        const catalog = state.admin ? (branchAdmin ? state.adminProducts.filter((product) => product.branch === branchAdmin) : state.adminProducts) : products;
+        return findByBarcode(catalog.length ? catalog : products, code);
+      },
+      async lookupBarcode(code) {
+        try {
+          const data = await api(`/admin/barcode/${encodeURIComponent(String(code || '').trim())}`, { role: 'admin' });
+          return data.match || null;
+        } catch {
+          return null;
+        }
+      },
       async addToCart(productId, variantId, qty = 1) {
         try {
           const data = await api('/cart', { method: 'POST', role: 'user', body: { productId, variantId, qty } });
@@ -292,6 +303,20 @@ function StoreBridge({ children }) {
         const data = await api('/admin/admins', { method: 'POST', role: 'admin', form });
         await loadCatalog(dispatch);
         return data;
+      },
+      async savePortfolio(payload, file) {
+        const form = new FormData();
+        form.append('title', payload.title || '');
+        form.append('caption', payload.caption || '');
+        form.append('branch', payload.branch || '');
+        if (file) form.append('image', file);
+        const data = await api('/admin/portfolios', { method: 'POST', role: 'admin', form });
+        await loadCatalog(dispatch);
+        return data.portfolio;
+      },
+      async deletePortfolio(id) {
+        await api(`/admin/portfolios/${id}`, { method: 'DELETE', role: 'admin' });
+        await loadCatalog(dispatch);
       },
       async listBranchAdmins() {
         const data = await api('/admin/admins', { role: 'admin' });
