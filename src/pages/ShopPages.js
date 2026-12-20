@@ -4,7 +4,11 @@ import StoreLayout from '../components/StoreLayout';
 import ProductCard from '../components/ProductCard';
 import ZoomImage from '../components/ZoomImage';
 import Icon from '../components/Icons';
-import { categoryName, colorsFor, formatINR, matchVariant, productStock, sizesOf } from '../data/catalog';
+import { BusyButton } from '../components/Busy';
+import { InfiniteGrid, InfiniteStatus, PAGE_SIZE, usePagedList } from '../components/InfiniteScroll';
+import { api } from '../store/api';
+import { useToast } from '../components/Toast';
+import { categoryName, colorsFor, formatINR, matchVariant, sizesOf } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { loginPath } from '../lib/paths';
 import { rememberedBranch, shopPath, shopProduct, shopProducts } from '../lib/branch';
@@ -17,10 +21,9 @@ const PRICE_BANDS = [
 ];
 
 export function ProductsPage() {
-  const { products, categories, branches } = useStore();
+  const { categories, branches } = useStore();
   const { branchSlug } = useParams();
   const [params, setParams] = useSearchParams();
-  const [page, setPage] = useState(1);
   const [bands, setBands] = useState([]);
   const [stockOn, setStockOn] = useState(true);
   const [stockOff, setStockOff] = useState(true);
@@ -32,38 +35,19 @@ export function ProductsPage() {
   const searching = Boolean(q.trim());
   const branchFilter = params.get('branch') || '';
   const filteredBranch = (branches || []).find((item) => item.id === branchFilter);
-  const scoped = products.filter((product) => {
-    if (branchSlug) return product.branch === branchSlug;
-    if (!searching && branchFilter) return product.branch === branchFilter;
-    return true;
-  });
-  const visibleCategories = categories.filter((category) => scoped.some((product) => product.category === category.id));
+  const stock = stockOn && stockOff ? '' : stockOn ? 'in' : stockOff ? 'out' : 'none';
+  const listParams = useMemo(() => ({
+    q,
+    category: activeCategory,
+    sort,
+    branch: branchSlug || (!searching ? branchFilter : ''),
+    bands: bands.join(','),
+    stock: stock === 'none' ? 'out' : stock,
+  }), [q, activeCategory, sort, branchSlug, searching, branchFilter, bands, stock]);
+  const page = usePagedList({ path: '/products', params: listParams, limit: PAGE_SIZE, pick: 'products', enabled: stock !== 'none' });
+  const filtered = stock === 'none' ? [] : page.items;
+  const visibleCategories = categories;
 
-  const filtered = useMemo(() => {
-    let list = scoped.filter((product) => {
-      const branchName = (branches || []).find((item) => item.id === product.branch)?.name || '';
-      const text = `${product.name} ${categoryName(product.category, categories)} ${branchName}`.toLowerCase();
-      const price = Math.min(...product.variants.map((variant) => variant.price));
-      const inStock = productStock(product) > 0;
-      const matchesBand = !bands.length || bands.some((id) => {
-        const band = PRICE_BANDS.find((item) => item.id === id);
-        return price >= band.min && price <= band.max;
-      });
-      return (!q || text.includes(q.toLowerCase()))
-        && (!activeCategory || product.category === activeCategory)
-        && matchesBand
-        && ((inStock && stockOn) || (!inStock && stockOff));
-    });
-    if (sort === 'price-asc') list = [...list].sort((a, b) => Math.min(...a.variants.map((v) => v.price)) - Math.min(...b.variants.map((v) => v.price)));
-    if (sort === 'price-desc') list = [...list].sort((a, b) => Math.min(...b.variants.map((v) => v.price)) - Math.min(...a.variants.map((v) => v.price)));
-    if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
-    if (sort === 'popular') list = [...list].sort((a, b) => b.rating - a.rating);
-    return list;
-  }, [scoped, categories, branches, q, activeCategory, bands, stockOn, stockOff, sort]);
-
-  const pageSize = 8;
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
   const filterCount = (activeCategory ? 1 : 0) + (branchFilter ? 1 : 0) + bands.length + (stockOn ? 0 : 1) + (stockOff ? 0 : 1) + (sort !== 'popular' ? 1 : 0);
 
   function setQuery(key, value) {
@@ -71,7 +55,6 @@ export function ProductsPage() {
     if (value) next.set(key, value);
     else next.delete(key);
     setParams(next);
-    setPage(1);
   }
 
   return (
@@ -136,7 +119,7 @@ export function ProductsPage() {
                 <h2 className="mb-2 text-sm font-semibold">Filter by price</h2>
                 {PRICE_BANDS.map((band) => (
                   <label className="flex items-center gap-2 py-1.5 text-sm" key={band.id}>
-                    <input type="checkbox" checked={bands.includes(band.id)} onChange={() => { setPage(1); setBands((prev) => (prev.includes(band.id) ? prev.filter((id) => id !== band.id) : [...prev, band.id])); }} />
+                    <input type="checkbox" checked={bands.includes(band.id)} onChange={() => { setBands((prev) => (prev.includes(band.id) ? prev.filter((id) => id !== band.id) : [...prev, band.id])); }} />
                     {band.label}
                   </label>
                 ))}
@@ -158,18 +141,20 @@ export function ProductsPage() {
                 <option value="name">Name</option>
               </select>
             </div>
-            {visible.length === 0 ? (
+            {page.loading && filtered.length === 0 ? (
+              <div className="card p-10 text-center text-rose-900/60">Loading gifts…</div>
+            ) : filtered.length === 0 ? (
               <div className="card p-10 text-center text-rose-900/60">No gifts match these filters.</div>
             ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {visible.map((product) => <ProductCard key={product.id} product={product} />)}
-              </div>
+              <>
+                <InfiniteGrid
+                  items={filtered}
+                  className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+                  render={(product) => <ProductCard key={product.id} product={product} />}
+                />
+                <InfiniteStatus {...page} loading={page.loadingMore} />
+              </>
             )}
-            <div className="mt-6 flex justify-center gap-2">
-              {Array.from({ length: pages }, (_, index) => (
-                <button key={index} className={`h-10 w-10 rounded-xl border ${page === index + 1 ? 'border-maroon bg-maroon text-white' : 'border-rose-100 bg-white'}`} type="button" onClick={() => setPage(index + 1)}>{index + 1}</button>
-              ))}
-            </div>
           </div>
         </div>
       </div>
@@ -180,8 +165,12 @@ export function ProductsPage() {
 export function ProductPage() {
   const { id, branchSlug } = useParams();
   const navigate = useNavigate();
-  const { products, categories, branches, user, addToCart, toggleWishlist, wishlist, showPrices } = useStore();
-  const product = products.find((item) => item.id === id && (!branchSlug || item.branch === branchSlug));
+  const { categories, branches, user, addToCart, toggleWishlist, wishlist, showPrices, getProduct } = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = useState('');
+  const [product, setProduct] = useState(null);
+  const [related, setRelated] = useState([]);
+  const [missing, setMissing] = useState(false);
   const shopBranch = branchSlug || '';
   const [photo, setPhoto] = useState(0);
   const [size, setSize] = useState('');
@@ -192,27 +181,44 @@ export function ProductPage() {
   const [zoomed, setZoomed] = useState(false);
 
   useEffect(() => {
-    if (!product) return;
-    const first = product.variants.find((variant) => variant.stock > 0) || product.variants[0];
-    setPhoto(0);
-    setSize(first?.size || '');
-    setColor(first?.color || '');
-    setQty(1);
-    setNote('');
-    setZoomed(false);
-    // Only reset the chosen size when a different product opens.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+    let active = true;
+    setMissing(false);
+    setProduct(null);
+    getProduct(id).then((item) => {
+      if (!active) return;
+      if (!item || (branchSlug && item.branch !== branchSlug)) {
+        setMissing(true);
+        return;
+      }
+      setProduct(item);
+      const first = item.variants.find((variant) => variant.stock > 0) || item.variants[0];
+      setPhoto(0);
+      setSize(first?.size || '');
+      setColor(first?.color || '');
+      setQty(1);
+      setNote('');
+      setZoomed(false);
+      api(`/products?branch=${encodeURIComponent(item.branch)}&category=${encodeURIComponent(item.category)}&limit=4`).then((data) => {
+        if (active) setRelated((data.products || []).filter((entry) => entry.id !== item.id).slice(0, 3));
+      }).catch(() => {});
+    }).catch(() => {
+      if (active) setMissing(true);
+    });
+    return () => { active = false; };
+  }, [id, branchSlug, getProduct]);
+
+  if (missing) {
+    return <StoreLayout><div className="page-wrap card p-10 text-center">This gift is no longer listed. <Link className="text-maroon" to={shopProducts(branchSlug)}>Back to products</Link></div></StoreLayout>;
+  }
 
   if (!product) {
-    return <StoreLayout><div className="page-wrap card p-10 text-center">This gift is no longer listed. <Link className="text-maroon" to={shopProducts(branchSlug)}>Back to products</Link></div></StoreLayout>;
+    return <StoreLayout><div className="page-wrap card p-10 text-center text-rose-900/60">Loading this gift…</div></StoreLayout>;
   }
 
   const sizes = sizesOf(product);
   const colorOptions = colorsFor(product, size);
   const variant = matchVariant(product, size, color);
   const category = categories.find((item) => item.id === product.category);
-  const related = products.filter((item) => item.branch === product.branch && item.category === product.category && item.id !== product.id).slice(0, 3);
   const branch = (branches || []).find((item) => item.id === product.branch);
   const saved = wishlist.includes(product.id);
 
@@ -223,15 +229,18 @@ export function ProductPage() {
     setQty(1);
   }
 
-  function add() {
+  async function add() {
     if (!variant) return;
     if (!user) {
       navigate(loginPath({ next: shopProduct(shopBranch, product.id), intent: 'cart', productId: product.id, variantId: variant.id, qty }));
       return;
     }
-    addToCart(product.id, variant.id, qty).then((result) => {
-      setNote(result.ok ? 'Added to cart' : result.message);
-    });
+    setBusy('cart');
+    const result = await addToCart(product.id, variant.id, qty);
+    setBusy('');
+    setNote(result.ok ? 'Added to cart' : result.message);
+    if (result.ok) toast.success('Added to cart');
+    else toast.error(result.message);
   }
 
   return (
@@ -294,10 +303,24 @@ export function ProductPage() {
                 <span className="grid w-8 place-items-center">{qty}</span>
                 <button className="h-11 w-11" type="button" onClick={() => setQty((value) => Math.min(variant?.stock || 1, value + 1))}>+</button>
               </div>
-              <button className="btn" type="button" disabled={!variant || variant.stock < 1} onClick={add}>{user ? 'Add to Cart' : 'Login to add to cart'}</button>
-              <button className="btn-ghost" type="button" onClick={() => (user ? toggleWishlist(product.id) : navigate(loginPath({ next: shopProduct(shopBranch, product.id) })))}>
+              <BusyButton busy={busy === 'cart'} className="btn" type="button" disabled={!variant || variant.stock < 1} onClick={add}>{user ? (busy === 'cart' ? 'Adding…' : 'Add to Cart') : 'Login to add to cart'}</BusyButton>
+              <BusyButton busy={busy === 'wish'} className="btn-ghost" type="button" onClick={async () => {
+                if (!user) {
+                  navigate(loginPath({ next: shopProduct(shopBranch, product.id) }));
+                  return;
+                }
+                setBusy('wish');
+                try {
+                  await toggleWishlist(product.id);
+                  toast.success(saved ? 'Removed from wishlist' : 'Saved to wishlist');
+                } catch (error) {
+                  toast.error(error.message);
+                } finally {
+                  setBusy('');
+                }
+              }}>
                 <Icon name="heart" /> {saved ? 'Saved' : 'Wishlist'}
-              </button>
+              </BusyButton>
             </div>
             {note && <p className="mt-3 text-sm font-medium text-emerald-700">{note}</p>}
             <div className="mt-6 border-b border-rose-100">
@@ -326,18 +349,20 @@ export function ProductPage() {
 }
 
 function useLines() {
-  const { cart, products } = useStore();
+  const { cart } = useStore();
   const { branchSlug: pathBranch } = useParams();
   const branchSlug = pathBranch || rememberedBranch();
   return cart.map((line) => {
-    const product = products.find((item) => item.id === line.productId);
-    const variant = product?.variants?.find((item) => item.id === line.variantId);
+    const product = line.product;
+    const variant = line.variant || product?.variants?.find((item) => item.id === line.variantId);
     return product && variant ? { ...line, product, variant } : null;
   }).filter((line) => line && (!branchSlug || line.product.branch === branchSlug));
 }
 
 export function CartPage() {
   const { setCartQty, clearCart, showPrices } = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = useState('');
   const { branchSlug: pathBranch } = useParams();
   const lines = useLines();
   const subtotal = lines.reduce((sum, line) => sum + line.variant.price * line.qty, 0);
@@ -357,7 +382,17 @@ export function CartPage() {
           <div className="card p-4 sm:p-6">
             <div className="mb-2 flex items-center justify-between">
               <h2 className="text-lg font-semibold">Items</h2>
-              {lines.length > 0 && <button className="btn-ghost btn-sm" type="button" onClick={clearCart}>Clear cart</button>}
+              {lines.length > 0 && <BusyButton busy={busy === 'clear'} className="btn-ghost btn-sm" type="button" onClick={async () => {
+                setBusy('clear');
+                try {
+                  await clearCart();
+                  toast.success('Cart cleared.');
+                } catch (error) {
+                  toast.error(error.message);
+                } finally {
+                  setBusy('');
+                }
+              }}>Clear cart</BusyButton>}
             </div>
             {lines.length === 0 && <p className="py-8 text-center text-rose-900/60">Your cart is waiting for a gift. <Link className="text-maroon" to={shopProducts(pathBranch || rememberedBranch())}>Browse products</Link></p>}
             {lines.map((line) => (
@@ -368,9 +403,15 @@ export function CartPage() {
                   <p className="text-sm text-rose-900/60">{line.variant.size} · {line.variant.color}</p>
                   <p className="text-sm text-maroon">{showPrices ? formatINR(line.variant.price) : ''}</p>
                   <div className="mt-2 inline-flex overflow-hidden rounded-xl border border-rose-100">
-                    <button className="h-9 w-9" type="button" onClick={() => setCartQty(line.variantId, line.qty - 1)}>−</button>
-                    <span className="grid w-7 place-items-center text-sm">{line.qty}</span>
-                    <button className="h-9 w-9" type="button" onClick={() => setCartQty(line.variantId, Math.min(line.variant.stock, line.qty + 1))}>+</button>
+                    <button className="h-9 w-9" type="button" disabled={busy === line.variantId} onClick={async () => {
+                      setBusy(line.variantId);
+                      try { await setCartQty(line.variantId, line.qty - 1); } catch (error) { toast.error(error.message); } finally { setBusy(''); }
+                    }}>−</button>
+                    <span className="grid w-7 place-items-center text-sm">{busy === line.variantId ? '…' : line.qty}</span>
+                    <button className="h-9 w-9" type="button" disabled={busy === line.variantId} onClick={async () => {
+                      setBusy(line.variantId);
+                      try { await setCartQty(line.variantId, Math.min(line.variant.stock, line.qty + 1)); } catch (error) { toast.error(error.message); } finally { setBusy(''); }
+                    }}>+</button>
                   </div>
                 </div>
                 <strong className="hidden sm:block">{formatINR(line.variant.price * line.qty)}</strong>
@@ -392,6 +433,8 @@ export function CartPage() {
 
 export function CheckoutPage() {
   const { user, placeOnlineOrder, paymentStatus, submitUtr } = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = useState('');
   const navigate = useNavigate();
   const { branchSlug } = useParams();
   const shopBranch = branchSlug || rememberedBranch();
@@ -427,11 +470,15 @@ export function CheckoutPage() {
       return;
     }
     setError('');
+    setBusy('checkout');
     const result = await placeOnlineOrder({ ...form, branch: shopBranch });
+    setBusy('');
     if (!result.ok) {
       setError(result.message);
+      toast.error(result.message);
       return;
     }
+    toast.success('Order created. Scan the QR to pay.');
     const orders = result.orders?.length ? result.orders : [result.order];
     const payments = result.payments?.length ? result.payments : [result.payment];
     setQueue(orders.map((item, index) => ({ order: item, payment: payments[index] })));
@@ -472,13 +519,17 @@ export function CheckoutPage() {
 
   async function sendUtr(event) {
     event.preventDefault();
+    setBusy('utr');
     const response = await submitUtr(order.id, utr);
+    setBusy('');
     if (!response.ok) {
       setError(response.message);
+      toast.error(response.message);
       return;
     }
     setError('');
     setOrder(response.order || order);
+    toast.success('UTR saved. The shop will match it with the payment.');
   }
 
   if (!lines.length && !order) {
@@ -517,7 +568,7 @@ export function CheckoutPage() {
             <p className="mt-4 text-sm font-semibold">Waiting for payment confirmation</p>
             <form className="mt-4 text-left" onSubmit={sendUtr}>
               <label className="field">UTR from PhonePe or GPay<input className="input" value={utr} onChange={(event) => setUtr(event.target.value)} placeholder="12 digit UTR" /></label>
-              <button className="btn mt-3 w-full" type="submit">Submit UTR</button>
+              <BusyButton busy={busy === 'utr'} className="btn mt-3 w-full" type="submit">{busy === 'utr' ? 'Saving…' : 'Submit UTR'}</BusyButton>
             </form>
             {order.utr && <p className="mt-3 text-sm text-emerald-700">UTR {order.utr} is saved. The order stays unpaid until the shop finds this same UTR.</p>}
             {error && <p className="mt-3 text-sm text-amber-800">{error}</p>}
@@ -536,7 +587,7 @@ export function CheckoutPage() {
                 <label className="field">Pincode<input className="input" value={form.pincode} onChange={(event) => update('pincode', event.target.value)} /></label>
               </div>
               {error && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">{error}</p>}
-              <button className="btn mt-4" type="submit">Continue to payment</button>
+              <BusyButton busy={busy === 'checkout'} className="btn mt-4" type="submit">{busy === 'checkout' ? 'Creating order…' : 'Continue to payment'}</BusyButton>
             </div>
             <aside className="card h-fit p-5">
               <h2 className="text-lg font-semibold">Your order</h2>

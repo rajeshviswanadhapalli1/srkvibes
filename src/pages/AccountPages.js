@@ -1,8 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import StoreLayout from '../components/StoreLayout';
 import ProductCard from '../components/ProductCard';
 import Icon from '../components/Icons';
+import { BusyButton } from '../components/Busy';
+import { InfiniteGrid, InfiniteStatus, PAGE_SIZE, TABLE_PAGE_SIZE, usePagedList } from '../components/InfiniteScroll';
+import { useToast } from '../components/Toast';
 import { formatINR } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
 import { rememberedBranch, shopPath, shopProducts } from '../lib/branch';
@@ -15,6 +18,7 @@ function LoginArt() {
 
 export function LoginPage() {
   const { login, addToCart } = useStore();
+  const toast = useToast();
   const navigate = useNavigate();
   const { branchSlug } = useParams();
   const [params] = useSearchParams();
@@ -22,6 +26,7 @@ export function LoginPage() {
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   async function finish() {
     if (params.get('intent') === 'cart' && params.get('productId') && params.get('variantId')) {
@@ -38,12 +43,17 @@ export function LoginPage() {
       setError('Please complete the form to continue.');
       return;
     }
+    setBusy(true);
     const result = await login({ name: form.name, email: form.email, password: form.password, mode });
     if (!result.ok) {
+      setBusy(false);
       setError(result.message);
+      toast.error(result.message);
       return;
     }
+    toast.success(mode === 'register' ? 'Account created.' : 'Welcome back.');
     await finish();
+    setBusy(false);
   }
 
   return (
@@ -59,7 +69,7 @@ export function LoginPage() {
             <label className="field mt-4">Email<input className="input" type="email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
             <label className="field mt-4">Password<input className="input" type="password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
             {error && <p className="mt-3 text-sm text-amber-800">{error}</p>}
-            <button className="btn mt-5 w-full" type="submit">{mode === 'login' ? 'Login' : 'Register'}</button>
+            <BusyButton busy={busy} className="btn mt-5 w-full" type="submit">{busy ? 'Please wait…' : (mode === 'login' ? 'Login' : 'Register')}</BusyButton>
           </form>
           <div className="card overflow-hidden">
             <div className="p-6 sm:p-8">
@@ -85,20 +95,20 @@ function customerOrderLabel(order) {
 }
 
 export function AccountPage() {
-  const { user, logout, myOrders, reload } = useStore();
+  const { user, logout } = useStore();
   const navigate = useNavigate();
   const { branchSlug } = useParams();
   const shopBranch = branchSlug || rememberedBranch();
-  const rows = (myOrders || []).filter((order) => !shopBranch || (order.branch || 'srkvibes') === shopBranch);
+  const params = useMemo(() => ({ branch: shopBranch || '' }), [shopBranch]);
+  const page = usePagedList({ path: '/orders/mine', role: 'user', params, limit: TABLE_PAGE_SIZE, pick: 'orders' });
+  const rows = page.items;
   const waiting = rows.some((order) => order.paymentStatus === 'pending');
-  const reloadRef = useRef(reload);
-  reloadRef.current = reload;
 
   useEffect(() => {
     if (!waiting) return undefined;
-    const timer = setInterval(() => reloadRef.current(), 3000);
+    const timer = setInterval(() => page.reload(), 3000);
     return () => clearInterval(timer);
-  }, [waiting]);
+  }, [waiting, page]);
 
   return (
     <StoreLayout>
@@ -118,7 +128,7 @@ export function AccountPage() {
               <table className="w-full min-w-[640px] text-left text-sm">
                 <thead className="text-rose-900/50"><tr><th className="py-2">Order</th><th>Date</th><th>Items</th><th>Amount</th><th>Status</th></tr></thead>
                 <tbody>
-                  {rows.map((order) => (
+                  {page.items.map((order) => (
                     <tr className="border-t border-rose-50" key={order.id}>
                       <td className="py-3">{order.id}<div className="text-xs text-rose-900/40">{order.channel}</div></td>
                       <td>{order.date}</td>
@@ -130,6 +140,7 @@ export function AccountPage() {
                 </tbody>
               </table>
             </div>
+            <InfiniteStatus {...page} loading={page.loading || page.loadingMore} />
           </div>
         </div>
       </div>
@@ -138,19 +149,24 @@ export function AccountPage() {
 }
 
 export function WishlistPage() {
-  const { wishlist, products } = useStore();
   const { branchSlug } = useParams();
   const shopBranch = branchSlug || rememberedBranch();
-  const items = products.filter((product) => wishlist.includes(product.id) && (!shopBranch || product.branch === shopBranch));
+  const params = useMemo(() => ({ branch: shopBranch || '' }), [shopBranch]);
+  const page = usePagedList({ path: '/wishlist', role: 'user', params, limit: PAGE_SIZE, pick: 'products' });
   return (
     <StoreLayout>
       <div className="page-wrap">
         <h1 className="font-display text-4xl">My Wishlist</h1>
         <p className="mb-6 text-rose-900/60">Gifts you want to come back to</p>
-        {items.length === 0 ? <div className="card p-10 text-center text-rose-900/60">No saved gifts yet.</div> : (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((product) => <ProductCard key={product.id} product={product} />)}
-          </div>
+        {page.loading && page.items.length === 0 ? <div className="card p-10 text-center text-rose-900/60">Loading saved gifts…</div> : page.items.length === 0 ? <div className="card p-10 text-center text-rose-900/60">No saved gifts yet.</div> : (
+          <>
+            <InfiniteGrid
+              items={page.items}
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+              render={(product) => <ProductCard key={product.id} product={product} />}
+            />
+            <InfiniteStatus {...page} loading={page.loadingMore} />
+          </>
         )}
       </div>
     </StoreLayout>

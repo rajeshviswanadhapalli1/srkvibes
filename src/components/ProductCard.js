@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { categoryName, formatINR, fromMrp, fromPrice, productStock } from '../data/catalog';
 import { useStore } from '../context/StoreContext';
@@ -6,9 +6,13 @@ import { loginPath } from '../lib/paths';
 import { shopProduct } from '../lib/branch';
 import Icon from './Icons';
 import ZoomImage from './ZoomImage';
+import { Spinner } from './Busy';
+import { useToast } from './Toast';
 
 export default function ProductCard({ product }) {
   const { user, toggleWishlist, wishlist, showPrices, branches, categories } = useStore();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
   const { branchSlug } = useParams();
   const branch = (branches || []).find((item) => item.id === product.branch);
   const productPath = shopProduct(branchSlug || '', product.id);
@@ -19,13 +23,21 @@ export default function ProductCard({ product }) {
   const mrp = fromMrp(product);
   const off = mrp > price ? Math.round((1 - price / mrp) * 100) : 0;
 
-  function onWish(event) {
+  async function onWish(event) {
     event.preventDefault();
     if (!user) {
       navigate(loginPath({ next: productPath }));
       return;
     }
-    toggleWishlist(product.id);
+    setBusy(true);
+    try {
+      await toggleWishlist(product.id);
+      toast.success(saved ? 'Removed from wishlist' : 'Saved to wishlist');
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -35,8 +47,8 @@ export default function ProductCard({ product }) {
           <ZoomImage src={product.image} alt={product.name} className="h-56 sm:h-60" />
         </Link>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-black/25 to-transparent" />
-        <button className={`absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full shadow ${saved ? 'bg-maroon text-white' : 'bg-white/95 text-maroon'}`} type="button" aria-label="Save to wishlist" onClick={onWish}>
-          <Icon name="heart" size={16} />
+        <button className={`absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-full shadow ${saved ? 'bg-maroon text-white' : 'bg-white/95 text-maroon'}`} type="button" aria-label="Save to wishlist" disabled={busy} onClick={onWish}>
+          {busy ? <Spinner className="h-4 w-4" /> : <Icon name="heart" size={16} />}
         </button>
         {stock === 0 && <span className="absolute left-3 top-3 rounded-full bg-ink px-2.5 py-1 text-[11px] font-bold text-white">Sold out</span>}
         {off > 0 && stock > 0 && <span className="absolute left-3 top-3 rounded-full bg-maroon px-2.5 py-1 text-[11px] font-bold text-white">{off}% off</span>}

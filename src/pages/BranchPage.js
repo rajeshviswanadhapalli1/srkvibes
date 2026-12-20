@@ -2,15 +2,15 @@ import React from 'react';
 import { Link, useParams } from 'react-router-dom';
 import StoreLayout from '../components/StoreLayout';
 import ProductCard from '../components/ProductCard';
+import { InfiniteGrid, InfiniteStatus, PAGE_SIZE, usePagedList } from '../components/InfiniteScroll';
 import ZoomImage from '../components/ZoomImage';
 import { useStore } from '../context/StoreContext';
 
 export default function BranchPage() {
   const { branchSlug } = useParams();
-  const { branches, products, categories, portfolios } = useStore();
+  const { branches, categories, portfolios } = useStore();
   const branch = (branches || []).find((item) => item.id === branchSlug);
-  const gifts = products.filter((product) => product.branch === branchSlug);
-  const branchCategories = categories.filter((category) => gifts.some((product) => product.category === category.id));
+  const page = usePagedList({ path: '/products', params: { branch: branchSlug, sort: 'popular' }, limit: PAGE_SIZE, pick: 'products', enabled: Boolean(branchSlug) });
   const branchPortfolio = (portfolios || []).filter((item) => item.branch === branchSlug).slice(0, 3);
 
   if (!branch) {
@@ -34,7 +34,7 @@ export default function BranchPage() {
               <div className="flex-1">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-maroon-soft">Branch shop</p>
                 <h1 className="mt-1 font-display text-3xl sm:text-4xl">{branch.name}</h1>
-                <p className="mt-1 text-rose-900/60">{gifts.length} gift{gifts.length === 1 ? '' : 's'} from this branch</p>
+                <p className="mt-1 text-rose-900/60">{page.total} gift{page.total === 1 ? '' : 's'} from this branch</p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Link className="btn" to={`/${branch.id}/products`}>View all products</Link>
@@ -43,25 +43,30 @@ export default function BranchPage() {
             </div>
           </div>
         </section>
-        {branchCategories.length > 0 && (
-          <section className="mb-8">
-            <h2 className="mb-3 font-display text-2xl">Categories</h2>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {branchCategories.map((category) => (
-                <Link className="card overflow-hidden rounded-2xl text-center" key={category.id} to={`/${branch.id}/products?category=${category.id}`}>
-                  <ZoomImage src={category.image} alt="" className="h-16 sm:h-20" />
-                  <strong className="block px-2 py-2 text-xs leading-tight sm:text-sm">{category.name}</strong>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-        {gifts.length === 0 ? (
+        <section className="mb-8">
+          <h2 className="mb-3 font-display text-2xl">Categories</h2>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {categories.map((category) => (
+              <Link className="card overflow-hidden rounded-2xl text-center" key={category.id} to={`/${branch.id}/products?category=${category.id}`}>
+                <ZoomImage src={category.image} alt="" className="h-16 sm:h-20" />
+                <strong className="block px-2 py-2 text-xs leading-tight sm:text-sm">{category.name}</strong>
+              </Link>
+            ))}
+          </div>
+        </section>
+        {page.loading && page.items.length === 0 ? (
+          <div className="card p-10 text-center text-rose-900/60">Loading gifts…</div>
+        ) : page.items.length === 0 ? (
           <div className="card p-10 text-center text-rose-900/60">No gifts are listed for this branch yet.</div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {gifts.map((product) => <ProductCard key={product.id} product={product} />)}
-          </div>
+          <>
+            <InfiniteGrid
+              items={page.items}
+              className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
+              render={(product) => <ProductCard key={product.id} product={product} />}
+            />
+            <InfiniteStatus {...page} loading={page.loadingMore} />
+          </>
         )}
         {branchPortfolio.length > 0 && (
           <section className="mt-10">

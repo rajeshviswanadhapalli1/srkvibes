@@ -37,6 +37,8 @@ const appSlice = createSlice({
     customers: [],
     payments: [],
     offlineBills: [],
+    customOrders: [],
+    customDates: [],
     showPrices: true,
     settings: emptySettings,
   },
@@ -79,6 +81,8 @@ const appSlice = createSlice({
       state.customers = action.payload.customers || [];
       state.payments = action.payload.payments || [];
       state.offlineBills = action.payload.offlineBills || [];
+      state.customOrders = action.payload.customOrders || state.customOrders;
+      state.customDates = action.payload.customDates || state.customDates;
     },
     setProducts(state, action) {
       state.products = action.payload || [];

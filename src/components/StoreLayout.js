@@ -17,7 +17,7 @@ import {
 } from '../lib/branch';
 
 export default function StoreLayout({ children }) {
-  const { cart, user, settings, branches, products } = useStore();
+  const { cart, user, settings, branches } = useStore();
   const location = useLocation();
   const pathSlug = slugFromPath(location.pathname);
   const remembered = rememberedBranch();
@@ -27,7 +27,7 @@ export default function StoreLayout({ children }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
-  const visibleCart = branch ? cart.filter((line) => products.find((item) => item.id === line.productId)?.branch === branch.id) : cart;
+  const visibleCart = branch ? cart.filter((line) => (line.branch || line.product?.branch) === branch.id) : cart;
   const count = visibleCart.reduce((sum, line) => sum + line.qty, 0);
   const links = [
     [shopHome(branch), 'Home'],

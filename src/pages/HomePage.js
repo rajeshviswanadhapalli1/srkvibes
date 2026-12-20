@@ -4,10 +4,12 @@ import StoreLayout from '../components/StoreLayout';
 import ZoomImage from '../components/ZoomImage';
 import Icon from '../components/Icons';
 import ProductCard from '../components/ProductCard';
+import { InfiniteGrid, InfiniteStatus, PAGE_SIZE, usePagedList } from '../components/InfiniteScroll';
 import { useStore } from '../context/StoreContext';
 
 export default function HomePage() {
-  const { categories, products, collections, settings, branches, portfolios } = useStore();
+  const { categories, collections, settings, branches, portfolios } = useStore();
+  const page = usePagedList({ path: '/products', params: { sort: 'popular' }, limit: PAGE_SIZE, pick: 'products' });
 
   return (
     <StoreLayout>
@@ -44,7 +46,6 @@ export default function HomePage() {
           </div>
           <div className="grid gap-5 sm:grid-cols-2">
             {(branches || []).map((branch) => {
-              const count = products.filter((product) => product.branch === branch.id).length;
               const photos = (portfolios || []).filter((item) => item.branch === branch.id).length;
               return (
                 <article className="group overflow-hidden rounded-[1.8rem] border border-rose-100 bg-white shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-[0_22px_50px_rgba(123,24,72,0.14)]" key={branch.id}>
@@ -57,7 +58,7 @@ export default function HomePage() {
                       {branch.logo ? <img className="h-full w-full object-cover" src={branch.logo} alt="" /> : <Icon name="box" size={26} />}
                     </span>
                     <strong className="mt-3 block truncate font-display text-2xl text-maroon-deep">{branch.name}</strong>
-                    <span className="mt-1 block text-sm text-rose-900/55">{count} gift{count === 1 ? '' : 's'} · {photos} portfolio photo{photos === 1 ? '' : 's'}</span>
+                    <span className="mt-1 block text-sm text-rose-900/55">{photos} portfolio photo{photos === 1 ? '' : 's'}</span>
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Link className="btn btn-sm" to={`/${branch.id}`}>View branch products</Link>
                       <Link className="btn-ghost btn-sm" to={`/${branch.id}/portfolio`}>Portfolio</Link>
@@ -91,13 +92,23 @@ export default function HomePage() {
           <div className="mb-4 flex items-end justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl sm:text-3xl">All products</h2>
-              <p className="text-sm text-rose-900/60">Gifts from every branch</p>
+              <p className="text-sm text-rose-900/60">{page.total ? `${page.total} gifts from every branch` : 'Gifts from every branch'}</p>
             </div>
             <Link className="shrink-0 whitespace-nowrap text-sm font-semibold text-maroon" to="/products">View all</Link>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {products.map((product) => <ProductCard key={product.id} product={product} />)}
-          </div>
+          {page.loading && page.items.length === 0 ? (
+            <div className="card p-10 text-center text-rose-900/60">Loading gifts…</div>
+          ) : (
+            <>
+              <InfiniteGrid
+                items={page.items}
+                className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+                render={(product) => <ProductCard key={product.id} product={product} />}
+                empty={<div className="card p-10 text-center text-rose-900/60">No gifts are listed yet.</div>}
+              />
+              <InfiniteStatus {...page} loading={page.loadingMore} />
+            </>
+          )}
         </section>
 
         <section className="mt-8">
