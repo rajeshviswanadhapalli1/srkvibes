@@ -9,6 +9,8 @@ export const ADMIN_MENUS = [
   { key: 'barcodes', to: '/admin/barcodes', label: 'Barcodes', icon: 'barcode' },
   { key: 'offline-bill', to: '/admin/offline-bill', label: 'Offline Billing', icon: 'scan' },
   { key: 'offline-bills', to: '/admin/offline-bills', label: 'Offline Bills', icon: 'receipt' },
+  { key: 'sales-bills', to: '/admin/sales-bills', label: 'Sales bills', icon: 'chart' },
+  { key: 'expenses', to: '/admin/expenses', label: 'Expenses', icon: 'wallet' },
   { key: 'custom-products', to: '/admin/custom-products', label: 'Custom products', icon: 'tag' },
   { key: 'settings', to: '/admin/settings', label: 'Settings', icon: 'settings' },
 ];

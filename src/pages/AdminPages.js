@@ -645,6 +645,7 @@ export function OfflineBillingPage() {
   const [note, setNote] = useState('');
   const [givenPrice, setGivenPrice] = useState('');
   const [givenTouched, setGivenTouched] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [bill, setBill] = useState(null);
@@ -787,7 +788,7 @@ export function OfflineBillingPage() {
       return;
     }
     setBusy(true);
-    const result = await createOfflineBill({ customer, phone, items: lines.map((line) => ({ barcode: line.barcode, qty: line.qty })), note, givenPrice: givenValue });
+    const result = await createOfflineBill({ customer, phone, items: lines.map((line) => ({ barcode: line.barcode, qty: line.qty })), note, givenPrice: givenValue, paymentMethod });
     setBusy(false);
     if (!result.ok) {
       setMessage(result.message);
@@ -801,8 +802,9 @@ export function OfflineBillingPage() {
     setNote('');
     setGivenPrice('');
     setGivenTouched(false);
-    setMessage(`Offline bill ${result.bill.id} saved. Stock updated.`);
-    toast.success(`Offline bill ${result.bill.id} saved. Stock updated.`);
+    setPaymentMethod('Cash');
+    setMessage(`Offline bill ${result.bill.id} saved as ${result.bill.paymentMethod || paymentMethod}. Stock updated.`);
+    toast.success(`Offline bill ${result.bill.id} saved as ${result.bill.paymentMethod || paymentMethod}. Stock updated.`);
   }
 
   const [hint, setHint] = useState(null);
@@ -854,6 +856,12 @@ export function OfflineBillingPage() {
           <label className="field mt-3">Customer<input className="input" value={customer} placeholder="Walk-in customer" onChange={(event) => setCustomer(event.target.value)} /></label>
           <label className="field mt-3">Phone<input className="input" value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
           <label className="field mt-3">Note<textarea className="input" rows={2} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+          <label className="field mt-3">Payment
+            <select className="input" value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}>
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+            </select>
+          </label>
           <div className="mt-4 space-y-2 rounded-2xl bg-rose-50 p-3 text-sm">
             <div className="flex justify-between"><span>Actual amount</span><strong>{formatINR(total)}</strong></div>
             <label className="field">Given price
@@ -876,7 +884,7 @@ export function OfflineBillsPage() {
   const offlineBills = page.items;
   function printBill(current) {
     const rows = current.items.map((item) => `<tr><td>${item.name}<br><small>${item.size} · ${item.color} · ${item.barcode}</small></td><td class="right">${item.qty}</td><td class="right">${formatINR(item.price * item.qty)}</td></tr>`).join('');
-    printHtml(current.id, `<h1>SRK Vibes</h1><p>Offline bill ${current.id}</p><p>${current.customer}<br>${current.date}</p><table>${rows}<tr><td>Actual amount</td><td></td><td class="right">${formatINR(current.subtotal || current.total)}</td></tr><tr><td>Given price</td><td></td><td class="right">${formatINR(current.givenPrice || current.total)}</td></tr><tr><td>Reduced amount</td><td></td><td class="right">${formatINR(current.discount || 0)}</td></tr><tr><td>Total</td><td></td><td class="right">${formatINR(current.total)}</td></tr></table>`);
+    printHtml(current.id, `<h1>SRK Vibes</h1><p>Offline bill ${current.id}</p><p>${current.customer}<br>${current.date}</p><p>Payment: ${current.paymentMethod || 'Cash'}</p><table>${rows}<tr><td>Actual amount</td><td></td><td class="right">${formatINR(current.subtotal || current.total)}</td></tr><tr><td>Given price</td><td></td><td class="right">${formatINR(current.givenPrice || current.total)}</td></tr><tr><td>Reduced amount</td><td></td><td class="right">${formatINR(current.discount || 0)}</td></tr><tr><td>Total</td><td></td><td class="right">${formatINR(current.total)}</td></tr></table>`);
   }
   return (
     <AdminLayout title="Offline bills">
@@ -885,13 +893,14 @@ export function OfflineBillsPage() {
         {offlineBills.length === 0 && <p className="text-sm text-rose-900/60">No offline bills yet.</p>}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="text-rose-900/50"><tr><th className="py-2">Bill</th><th>Customer</th><th>Items</th><th>Actual</th><th>Given</th><th>Reduced</th><th></th></tr></thead>
+            <thead className="text-rose-900/50"><tr><th className="py-2">Bill</th><th>Customer</th><th>Items</th><th>Payment</th><th>Actual</th><th>Given</th><th>Reduced</th><th></th></tr></thead>
             <tbody>
               {page.items.map((bill) => (
                 <tr className="border-t border-rose-50" key={bill.id}>
                   <td className="py-2">{bill.id}<div className="text-xs text-rose-900/40">{bill.date}{bill.customOrder ? ` · ${bill.customOrder}` : ''}</div></td>
                   <td>{bill.customer}</td>
                   <td>{bill.items.map((item) => `${item.name} (${item.size})`).join(', ')}</td>
+                  <td>{bill.paymentMethod || 'Cash'}</td>
                   <td>{formatINR(bill.subtotal || bill.total)}</td>
                   <td>{formatINR(bill.givenPrice || bill.total)}</td>
                   <td>{formatINR(bill.discount || 0)}</td>
@@ -1291,6 +1300,7 @@ export function CustomProductsPage() {
   const [sample, setSample] = useState(null);
   const [busy, setBusy] = useState(false);
   const [busyId, setBusyId] = useState('');
+  const [collectMethods, setCollectMethods] = useState({});
   const [form, setForm] = useState({
     customer: '',
     phone: '',
@@ -1302,6 +1312,7 @@ export function CustomProductsPage() {
     dueDate: today,
     branch: wide ? 'srkvibes' : (admin?.branch || ''),
     note: '',
+    paymentMethod: 'Cash',
   });
   useEffect(() => {
     if (!form.category && categories[0]?.id) setForm((current) => ({ ...current, category: categories[0].id }));
@@ -1327,7 +1338,7 @@ export function CustomProductsPage() {
     try {
       const order = await saveCustomOrder({ ...form, total: Number(form.total), advance: Number(form.advance) }, sample);
       setSample(null);
-      setForm({ ...form, customer: '', phone: '', itemName: '', details: '', total: '', advance: '', note: '' });
+      setForm({ ...form, customer: '', phone: '', itemName: '', details: '', total: '', advance: '', note: '', paymentMethod: 'Cash' });
       setSelected(order.dueDate);
       setAdding(false);
       page.reload();
@@ -1342,7 +1353,7 @@ export function CustomProductsPage() {
   async function mark(order, status) {
     setBusyId(`${order.id}-${status}`);
     try {
-      await updateCustomOrder(order.id, { status });
+      await updateCustomOrder(order.id, { status, paymentMethod: collectMethods[order.id] || 'Cash' });
       page.reload();
       toast.success(status === 'Ready' ? `${order.id} is ready to give.` : `${order.id} given to ${order.customer}.`);
     } catch (error) {
@@ -1392,6 +1403,12 @@ export function CustomProductsPage() {
           )}
           <label className="field">Full amount<input className="input" type="number" min="1" required value={form.total} onChange={(event) => setForm({ ...form, total: event.target.value })} /></label>
           <label className="field">Advance paid now<input className="input" type="number" min="0" required value={form.advance} onChange={(event) => setForm({ ...form, advance: event.target.value })} /></label>
+          <label className="field">Payment
+            <select className="input" value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}>
+              <option value="Cash">Cash</option>
+              <option value="UPI">UPI</option>
+            </select>
+          </label>
           <div className="rounded-2xl bg-rose-50 p-3 text-sm md:col-span-2">
             <div className="flex justify-between"><span>Remaining amount</span><strong>{formatINR(remaining)}</strong></div>
           </div>
@@ -1439,6 +1456,10 @@ export function CustomProductsPage() {
               {order.status !== 'Delivered' && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {order.status === 'Booked' && <BusyButton busy={busyId === `${order.id}-Ready`} className="btn-ghost btn-sm" type="button" onClick={() => mark(order, 'Ready')}>Mark ready</BusyButton>}
+                  <select className="input w-28" aria-label={`Payment for ${order.id}`} value={collectMethods[order.id] || 'Cash'} onChange={(event) => setCollectMethods((current) => ({ ...current, [order.id]: event.target.value }))}>
+                    <option value="Cash">Cash</option>
+                    <option value="UPI">UPI</option>
+                  </select>
                   <BusyButton busy={busyId === `${order.id}-Delivered`} className="btn btn-sm" type="button" onClick={() => mark(order, 'Delivered')}>Give item and collect remaining</BusyButton>
                 </div>
               )}
@@ -1455,7 +1476,7 @@ export function AssistantsPage() {
   const { admin, listAssistants, saveAssistant, deleteAssistant } = useStore();
   const toast = useToast();
   const [assistants, setAssistants] = useState([]);
-  const [form, setForm] = useState({ name: '', email: '', password: '', menus: ['dashboard', 'offline-bill', 'offline-bills', 'custom-products'], stockManage: false });
+  const [form, setForm] = useState({ name: '', email: '', password: '', menus: ['dashboard', 'offline-bill', 'offline-bills', 'sales-bills', 'expenses', 'custom-products'], stockManage: false });
   const [editing, setEditing] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState('');
@@ -1493,7 +1514,7 @@ export function AssistantsPage() {
         setBusy('create');
         try {
           await saveAssistant(form);
-          setForm({ name: '', email: '', password: '', menus: ['dashboard', 'offline-bill', 'offline-bills', 'custom-products'], stockManage: false });
+          setForm({ name: '', email: '', password: '', menus: ['dashboard', 'offline-bill', 'offline-bills', 'sales-bills', 'expenses', 'custom-products'], stockManage: false });
           await refresh();
           setMessage('Assistant super admin created. They can sign in at /admin/login.');
           toast.success('Assistant super admin created. They can sign in at /admin/login.');

@@ -27,6 +27,7 @@ import {
   CustomProductsPage,
   AssistantsPage,
 } from './pages/AdminPages';
+import { ExpensesPage, SalesBillsPage } from './pages/AdminMoneyPages';
 import { loginPath } from './lib/paths';
 import { canOpenMenu, isStaffRole } from './lib/adminAccess';
 
@@ -75,6 +76,8 @@ function AppRoutes() {
       <Route path="/admin/barcodes" element={<RequireAdmin menu="barcodes"><BarcodesPage /></RequireAdmin>} />
       <Route path="/admin/offline-bill" element={<RequireAdmin menu="offline-bill"><OfflineBillingPage /></RequireAdmin>} />
       <Route path="/admin/offline-bills" element={<RequireAdmin menu="offline-bills"><OfflineBillsPage /></RequireAdmin>} />
+      <Route path="/admin/sales-bills" element={<RequireAdmin menu="sales-bills"><SalesBillsPage /></RequireAdmin>} />
+      <Route path="/admin/expenses" element={<RequireAdmin menu="expenses"><ExpensesPage /></RequireAdmin>} />
       <Route path="/admin/custom-products" element={<RequireAdmin menu="custom-products"><CustomProductsPage /></RequireAdmin>} />
       <Route path="/admin/reports" element={<Navigate to="/admin" replace />} />
       <Route path="/admin/settings" element={<RequireAdmin menu="settings"><SettingsPage /></RequireAdmin>} />

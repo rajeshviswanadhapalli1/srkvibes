@@ -76,4 +76,24 @@ export async function api(path, { method = 'GET', body, role = 'public', form } 
   return parse(response);
 }
 
+export async function downloadApi(path, filename) {
+  const access = getTokens('admin').access;
+  const response = await fetch(`${API}${path}`, {
+    headers: access ? { Authorization: `Bearer ${access}` } : {},
+  });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.message || 'Download failed');
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 export { API };

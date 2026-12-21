@@ -31,6 +31,7 @@ const paths = {
   barcode: 'M4 5v14 M7 5v14 M10 5v14 M12 5v14 M15 5v14 M18 5v14 M20 5v14',
   receipt: 'M7 3h10v18l-2-1.5L13 21l-2-1.5L9 21l-2-1.5L5 21V3h2z M9 8h6 M9 12h6',
   scan: 'M5 8V5h3 M16 5h3v3 M19 16v3h-3 M8 19H5v-3 M4 12h16',
+  wallet: 'M4 8h16v11H4z M4 8l2-3h12l2 3 M16 13h4',
   lock: 'M8 10V8a4 4 0 0 1 8 0v2 M6 10h12v10H6z',
   phone: 'M7 3h4l1 4-2 1a12 12 0 0 0 6 6l1-2 4 1v4a2 2 0 0 1-2 2A16 16 0 0 1 5 7a2 2 0 0 1 2-2z',
   mail: 'M3 6h18v12H3z M3 7l9 7 9-7',
