@@ -124,16 +124,59 @@ export function SalesBillsPage() {
         {report && report.bills.length === 0 && <p className="text-sm text-rose-900/60">No paid bills for this {period === 'month' ? 'month' : 'day'}.</p>}
         {report?.bills.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="text-rose-900/50"><tr><th className="py-2">Bill</th><th>Channel</th><th>Customer</th><th>Payment</th><th>Amount</th><th>Branch</th></tr></thead>
+            <table className="w-full min-w-[1280px] text-left text-sm">
+              <thead className="text-rose-900/50">
+                <tr>
+                  <th className="py-2 pr-3">Bill</th>
+                  <th className="pr-3">Channel</th>
+                  <th className="pr-3">Customer</th>
+                  <th className="pr-3">Items</th>
+                  <th className="pr-3">Payment</th>
+                  <th className="pr-3">Actual</th>
+                  <th className="pr-3">Given</th>
+                  <th className="pr-3">Reduced</th>
+                  <th className="pr-3">Amount</th>
+                  <th>Branch</th>
+                </tr>
+              </thead>
               <tbody>
                 {report.bills.map((bill) => (
-                  <tr className="border-t border-rose-50" key={`${bill.channel}-${bill.id}`}>
-                    <td className="py-2">{bill.id}<div className="text-xs text-rose-900/40">{bill.date}</div></td>
-                    <td>{bill.channel}</td>
-                    <td>{bill.customer}<div className="text-xs text-rose-900/40">{bill.items}</div></td>
-                    <td>{bill.paymentMethod}</td>
-                    <td>{formatINR(bill.amount)}</td>
+                  <tr className="border-t border-rose-50 align-top" key={`${bill.channel}-${bill.id}`}>
+                    <td className="py-2 pr-3">
+                      {bill.id}
+                      <div className="text-xs text-rose-900/40">{bill.date}</div>
+                      {bill.kind && bill.kind !== 'Sale' && <div className="text-xs text-rose-900/40">{bill.kind}{bill.customOrder ? ` · ${bill.customOrder}` : ''}</div>}
+                    </td>
+                    <td className="pr-3">{bill.channel}</td>
+                    <td className="pr-3">
+                      {bill.customer}
+                      <div className="text-xs text-rose-900/40">{bill.phone || 'No phone'}</div>
+                      {bill.email && <div className="text-xs text-rose-900/40">{bill.email}</div>}
+                      {bill.address && <div className="text-xs text-rose-900/40">{bill.address}</div>}
+                      {bill.note && <div className="text-xs text-rose-900/40">{bill.note}</div>}
+                    </td>
+                    <td className="pr-3">
+                      {(bill.itemLines || []).length > 0
+                        ? bill.itemLines.map((item) => (
+                          <div key={`${bill.id}-${item.barcode || item.name}-${item.size}-${item.color}`}>
+                            {item.name} · {item.size || '-'} · {item.color || '-'} × {item.qty}
+                            <div className="text-xs text-rose-900/40">{item.barcode || 'No barcode'} · {formatINR(item.price)} · {formatINR(item.lineTotal)}</div>
+                          </div>
+                        ))
+                        : bill.items}
+                    </td>
+                    <td className="pr-3">
+                      {bill.paymentMethod}
+                      {bill.utr && <div className="text-xs text-rose-900/40">UTR {bill.utr}</div>}
+                      {bill.status && <div className="text-xs text-rose-900/40">{bill.status}</div>}
+                    </td>
+                    <td className="pr-3">{formatINR(bill.subtotal ?? bill.amount)}</td>
+                    <td className="pr-3">{formatINR(bill.givenPrice ?? bill.amount)}</td>
+                    <td className="pr-3">{formatINR(bill.discount || 0)}</td>
+                    <td className="pr-3">
+                      {formatINR(bill.amount)}
+                      {bill.shipping ? <div className="text-xs text-rose-900/40">Shipping {formatINR(bill.shipping)}</div> : null}
+                    </td>
                     <td>{bill.branch}</td>
                   </tr>
                 ))}
