@@ -106,12 +106,8 @@ function StoreBridge({ children }) {
         return findByBarcode(catalog.length ? catalog : products, code);
       },
       async lookupBarcode(code) {
-        try {
-          const data = await api(`/admin/barcode/${encodeURIComponent(String(code || '').trim())}`, { role: 'admin' });
-          return data.match || null;
-        } catch {
-          return null;
-        }
+        const data = await api(`/admin/barcode/${encodeURIComponent(String(code || '').trim())}`, { role: 'admin' });
+        return data.match || null;
       },
       async addToCart(productId, variantId, qty = 1) {
         try {

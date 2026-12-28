@@ -653,6 +653,14 @@ export function OfflineBillingPage() {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const scannerRef = useRef(null);
+  const codeInputRef = useRef(null);
+  const scanBufferRef = useRef('');
+  const scanTimerRef = useRef(null);
+  const lastScanKeyAtRef = useRef(0);
+  const scannerBurstRef = useRef(false);
+  const leakFieldRef = useRef(null);
+  const addCodeRef = useRef(null);
+  const lastSubmitRef = useRef({ code: '', at: 0 });
   const linesRef = useRef(lines);
   linesRef.current = lines;
   const total = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
@@ -721,8 +729,19 @@ export function OfflineBillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cameraOn]);
 
+  function normalizeScan(raw) {
+    return String(raw || '')
+      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .replace(/^\][A-Za-z][0-9]/, '')
+      .trim();
+  }
+
+  function focusScanBox() {
+    window.setTimeout(() => codeInputRef.current?.focus(), 0);
+  }
+
   async function addCode(raw) {
-    const codeValue = String(raw || '').trim().replace(/[\r\n\t]/g, '');
+    const codeValue = normalizeScan(raw);
     if (!codeValue) {
       setMessage('Scan or type a barcode.');
       return;
@@ -746,12 +765,103 @@ export function OfflineBillingPage() {
       setLines(existing ? current.map((item) => (item.variantId === variant.id ? line : item)) : [...current, { ...line, qty: 1 }]);
       setCode('');
       setMessage(`${product.name} (${variant.size}, ${variant.color}) added.`);
+      focusScanBox();
     } catch (error) {
       setMessage(error.message || `No item found for ${codeValue}.`);
+      focusScanBox();
     } finally {
       setBusy(false);
     }
   }
+  addCodeRef.current = addCode;
+
+  function submitScan(raw) {
+    const codeValue = normalizeScan(raw);
+    scanBufferRef.current = '';
+    scannerBurstRef.current = false;
+    leakFieldRef.current = null;
+    if (scanTimerRef.current) {
+      window.clearTimeout(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    if (!codeValue) return;
+    const now = Date.now();
+    if (codeValue === lastSubmitRef.current.code && now - lastSubmitRef.current.at < 400) return;
+    lastSubmitRef.current = { code: codeValue, at: now };
+    setCode(codeValue);
+    addCodeRef.current?.(codeValue);
+  }
+
+  useEffect(() => {
+    focusScanBox();
+
+    function restoreLeakedField() {
+      const leak = leakFieldRef.current;
+      if (!leak?.el) return;
+      const proto = leak.el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+      if (setter) setter.call(leak.el, leak.value);
+      leak.el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    function onScanKey(event) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      const onScanBox = target === codeInputRef.current;
+      const typingElsewhere = Boolean(target && target !== codeInputRef.current && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable));
+
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        const boxValue = normalizeScan(codeInputRef.current?.value);
+        const bufferValue = normalizeScan(scanBufferRef.current);
+        const scanned = bufferValue.length > boxValue.length ? bufferValue : (boxValue || bufferValue);
+        if (scanned && (scannerBurstRef.current || onScanBox || scanned.length >= 6)) {
+          event.preventDefault();
+          event.stopPropagation();
+          restoreLeakedField();
+          submitScan(scanned);
+        }
+        return;
+      }
+
+      if (event.key.length !== 1) return;
+      const now = Date.now();
+      const gap = now - lastScanKeyAtRef.current;
+      lastScanKeyAtRef.current = now;
+
+      if (gap > 50) {
+        scanBufferRef.current = event.key;
+        scannerBurstRef.current = false;
+        leakFieldRef.current = typingElsewhere ? { el: target, value: target.value } : null;
+      } else {
+        scanBufferRef.current += event.key;
+        scannerBurstRef.current = scanBufferRef.current.length >= 2;
+      }
+
+      if (scannerBurstRef.current && typingElsewhere) {
+        event.preventDefault();
+        event.stopPropagation();
+        restoreLeakedField();
+        setCode(scanBufferRef.current);
+      }
+
+      if (scanTimerRef.current) window.clearTimeout(scanTimerRef.current);
+      if (scannerBurstRef.current) {
+        scanTimerRef.current = window.setTimeout(() => {
+          if (scannerBurstRef.current && scanBufferRef.current.trim().length >= 4) {
+            restoreLeakedField();
+            submitScan(scanBufferRef.current);
+          }
+        }, 90);
+      }
+    }
+
+    window.addEventListener('keydown', onScanKey, true);
+    return () => {
+      window.removeEventListener('keydown', onScanKey, true);
+      if (scanTimerRef.current) window.clearTimeout(scanTimerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function startCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -809,15 +919,22 @@ export function OfflineBillingPage() {
 
   const [hint, setHint] = useState(null);
   useEffect(() => {
-    if (!code.trim()) {
+    if (code.trim().length < 4) {
       setHint(null);
       return undefined;
     }
     let active = true;
-    lookupBarcode(code).then((match) => {
-      if (active) setHint(match);
-    });
-    return () => { active = false; };
+    const timer = window.setTimeout(() => {
+      lookupBarcode(code).then((match) => {
+        if (active) setHint(match);
+      }).catch(() => {
+        if (active) setHint(null);
+      });
+    }, 180);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [code, lookupBarcode]);
 
   return (
@@ -825,7 +942,8 @@ export function OfflineBillingPage() {
       <div className="grid gap-4 xl:grid-cols-[1.15fr_0.85fr]">
         <section className="card p-4">
           <h2 className="font-semibold">Scan or enter barcode</h2>
-          <input className="input mt-3 text-lg tracking-wider" autoFocus placeholder="Scan barcode and press Enter" value={code} onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addCode(code); } }} />
+          <p className="mt-1 text-sm text-rose-900/60">USB scanner is ready. Scan a shop barcode and the item is added automatically.</p>
+          <input ref={codeInputRef} className="input mt-3 text-lg tracking-wider" autoFocus autoComplete="off" placeholder="Scan barcode" value={code} onChange={(event) => setCode(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === 'Tab') { event.preventDefault(); submitScan(event.currentTarget.value); } }} />
           <div className="mt-3 flex flex-wrap gap-2">
             <BusyButton busy={busy} className="btn btn-sm" type="button" onClick={() => addCode(code)}>{busy ? 'Adding…' : 'Add item'}</BusyButton>
             <button className="btn-ghost btn-sm" type="button" onClick={cameraOn ? stopCamera : startCamera}>{cameraOn ? 'Stop camera' : 'Scan with camera'}</button>
