@@ -731,7 +731,12 @@ export function OfflineBillingPage() {
 
   function normalizeScan(raw) {
     return String(raw || '')
-      .replace(/[\u0000-\u001F\u007F]/g, '')
+      .split('')
+      .filter((char) => {
+        const code = char.charCodeAt(0);
+        return code > 31 && code !== 127;
+      })
+      .join('')
       .replace(/^\][A-Za-z][0-9]/, '')
       .trim();
   }
